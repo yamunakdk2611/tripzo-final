@@ -1,0 +1,56 @@
+import { cn } from '@/lib/utils';
+
+const inputClass =
+  'h-12 w-full rounded-xl border border-[#BED6E9] bg-white px-4 text-[15px] font-medium text-[#020522] placeholder:font-normal placeholder:text-[#020522]/40 transition focus:border-[#1F5FBF] focus:outline-none focus:ring-4 focus:ring-[#1F5FBF]/15 disabled:bg-[#EEF4F9] disabled:text-[#020522]/50';
+
+export function Input({ className, invalid, ...props }) {
+  return (
+    <input
+      className={cn(inputClass, invalid && 'border-red-500 focus:border-red-500 focus:ring-red-500/15', className)}
+      aria-invalid={invalid ? 'true' : undefined}
+      {...props}
+    />
+  );
+}
+
+export function Select({ className, invalid, children, ...props }) {
+  return (
+    <select
+      className={cn(inputClass, 'appearance-none bg-[length:1rem] bg-[right_1rem_center] bg-no-repeat pr-10', invalid && 'border-red-500', className)}
+      style={{
+        backgroundImage:
+          "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23012438' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")",
+      }}
+      aria-invalid={invalid ? 'true' : undefined}
+      {...props}
+    >
+      {children}
+    </select>
+  );
+}
+
+export function Textarea({ className, invalid, ...props }) {
+  return (
+    <textarea
+      className={cn(inputClass, 'h-auto min-h-24 py-3 leading-relaxed', invalid && 'border-red-500', className)}
+      aria-invalid={invalid ? 'true' : undefined}
+      {...props}
+    />
+  );
+}
+
+/** Label + control + error. The label wraps the control so it is always associated. */
+export function Field({ label, error, hint, className, children }) {
+  return (
+    <label className={cn('block', className)}>
+      <span className="mb-1.5 block text-[13px] font-bold text-[#12326B]">{label}</span>
+      {children}
+      {hint && !error ? <span className="mt-1.5 block text-xs text-[#020522]/60">{hint}</span> : null}
+      {error ? (
+        <span role="alert" className="mt-1.5 block text-xs font-semibold text-red-600">
+          {error}
+        </span>
+      ) : null}
+    </label>
+  );
+}
