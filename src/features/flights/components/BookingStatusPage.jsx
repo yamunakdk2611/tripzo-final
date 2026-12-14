@@ -1,43 +1,50 @@
 'use client';
 
-import { Check, Copy, Printer } from 'lucide-react';
+import { Copy, Loader2, Printer } from 'lucide-react';
 import Link from 'next/link';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
 import { Container } from '@/components/common/Container';
-import { ErrorState, LoadingState, Notice } from '@/components/common/states';
+import { LoadingState, Notice, RequestErrorState } from '@/components/common/states';
 import { Button } from '@/components/ui/button';
 import { buttonVariants } from '@/components/ui/button-variants';
-import { BoardingPass } from '@/features/flights/components/BoardingPass';
-import { useAirports } from '@/features/flights/hooks/useAirports';
+import { AuthPanel } from '@/features/account/components/AuthForms';
+import { useCustomer } from '@/features/account/components/CustomerProvider';
+import { PaymentPanel } from '@/features/checkout/components/PaymentPanel';
+import { useGatewayReturn } from '@/features/checkout/hooks/useGatewayReturn';
+import { checkoutActions } from '@/features/checkout/services/checkout';
+import { BookingSteps } from '@/features/flights/components/BookingSteps';
+import { FlightItinerary } from '@/features/flights/components/FlightItinerary';
+import { FLIGHT_STEPS } from '@/features/flights/lib/display';
 import { flightsService } from '@/features/flights/services/flights';
 import { useRequest } from '@/hooks/useRequest';
-import { errorMessage } from '@/services/api';
+
+/** Minutes and seconds left on the unpaid hold, counted down from the server's figure. */
+function useHoldCountdown(seconds) {
+  const [elapsed, setElapsed] = useState({ from: seconds, value: 0 });
+  useEffect(() => {
+    if (!seconds) return undefined;
+    const started = Date.now();
+    const timer = setInterval(() => setElapsed({ from: seconds, value: Math.floor((Date.now() - started) / 1000) }), 1000);
+    return () => clearInterval(timer);
+  }, [seconds]);
+  return Math.max(0, seconds - (elapsed.from === seconds ? elapsed.value : 0));
+}
 
 export default function BookingStatusPage({ reference }) {
-  const { data, error, loading, reload } = useRequest(() => flightsService.getBooking(reference), [reference]);
-  const { airports } = useAirports();
-  const [paid, setPaid] = useState(null);
-  const [paying, setPaying] = useState(false);
-  const booking = paid || data;
+  const { customer, loading: customerLoading } = useCustomer();
+  const { data, error, loading, reload } = useRequest(() => flightsService.getBooking(reference), [reference, customer?.id], {
+    enabled: Boolean(customer),
+  });
+  const [updated, setUpdated] = useState(null);
+  const paymentActions = useMemo(() => checkoutActions('flight', reference), [reference]);
+  const verifying = useGatewayReturn(paymentActions.verify, setUpdated);
+  const booking = updated || data;
+  const holdLeft = useHoldCountdown(booking?.holdExpiresInSeconds ?? 0);
 
-  const cityByCode = useMemo(
-    () => Object.fromEntries(airports.map((airport) => [airport.iata_code, airport.city])),
-    [airports],
-  );
-
-  async function completePayment() {
-    setPaying(true);
-    try {
-      setPaid(await flightsService.payDemo(reference));
-      toast.success('Demo payment recorded. Your demo booking is confirmed.');
-    } catch (paymentError) {
-      toast.error(errorMessage(paymentError));
-    } finally {
-      setPaying(false);
-    }
-  }
+  const awaitingPayment = booking?.status === 'PENDING_PAYMENT' && booking.paymentStatus !== 'SIMULATED_SUCCESS';
+  const confirmed = booking?.status === 'CONFIRMED' || booking?.status === 'COMPLETED';
 
   async function copyReference() {
     try {
@@ -49,40 +56,68 @@ export default function BookingStatusPage({ reference }) {
   }
 
   return (
-    <Container className="max-w-4xl py-10 sm:py-14">
-      <h1 className="text-3xl font-extrabold tracking-tight text-[#12326B]">Your flight booking</h1>
+    <Container className="max-w-4xl py-10 sm:py-14 print:py-0">
+      <h1 className="no-print text-3xl font-extrabold tracking-tight text-[#012438]">{confirmed ? 'Your flight itinerary' : 'Your flight booking'}</h1>
+      {booking && booking.status !== 'CANCELLED' ? (
+        <BookingSteps steps={FLIGHT_STEPS} current={confirmed ? 4 : 3} className="no-print mt-5 max-w-2xl" />
+      ) : null}
 
-      <div className="mt-8 space-y-6">
-        {loading ? <LoadingState rows={2} /> : null}
-        {error ? <ErrorState message={errorMessage(error)} onRetry={error.status === 404 ? undefined : reload} /> : null}
+      <div className="mt-8 space-y-6 print:mt-0">
+        {verifying ? (
+          <Notice tone="info">
+            <p className="flex items-center gap-2 font-bold" role="status">
+              <Loader2 className="size-4 animate-spin" aria-hidden="true" /> Checking your payment with {verifying}…
+            </p>
+          </Notice>
+        ) : null}
 
-        {booking ? (
+        {customerLoading || (customer && loading) ? <LoadingState rows={2} /> : null}
+
+        {!customerLoading && !customer ? (
+          <div className="space-y-4">
+            <Notice title="Sign in to see this booking">Flight bookings are kept in the account that made them.</Notice>
+            <AuthPanel />
+          </div>
+        ) : null}
+
+        {error ? (
+          <RequestErrorState
+            error={error}
+            onRetry={reload}
+            notFoundTitle="We couldn’t find this flight booking"
+            notFoundDescription="Check the reference, and make sure you’re signed in to the account that booked it."
+            notFoundAction={
+              <Link href="/account" className={buttonVariants({ variant: 'default' })}>
+                My bookings
+              </Link>
+            }
+          />
+        ) : null}
+
+        {booking && customer ? (
           <>
-            <BoardingPass booking={booking} cityByCode={cityByCode} />
-
-            {booking.status === 'PENDING_PAYMENT' ? (
-              <Notice tone="info" title="One step left">
-                <p>
-                  This booking is saved but not confirmed. The payment step is a simulation — it records a demo payment in
-                  Tripzo’s database and charges nothing.
-                </p>
-                <Button variant="accent" className="mt-4" onClick={completePayment} loading={paying}>
-                  Complete demo payment
-                </Button>
-              </Notice>
+            {awaitingPayment && !verifying ? (
+              <>
+                {holdLeft > 0 ? (
+                  <Notice tone="info" title="Booking saved, payment needed">
+                    Your place in Tripzo’s demo allocation is held for{' '}
+                    <span className="font-extrabold tabular-nums">
+                      {Math.floor(holdLeft / 60)}:{String(holdLeft % 60).padStart(2, '0')}
+                    </span>{' '}
+                    more. The booking is confirmed only after the payment succeeds.
+                  </Notice>
+                ) : (
+                  <Notice tone="warn" title="Your 30-minute hold has expired">
+                    You can still pay if the flight hasn’t filled up and the seats weren’t taken. Otherwise the payment is refused and nothing is charged.
+                  </Notice>
+                )}
+                <PaymentPanel booking={booking} actions={paymentActions} onUpdated={setUpdated} />
+              </>
             ) : null}
 
-            {booking.status === 'CONFIRMED' ? (
-              <Notice tone="info" title="Demo booking confirmed">
-                <p className="flex items-start gap-2">
-                  <Check className="mt-0.5 size-4 shrink-0 text-emerald-600" aria-hidden="true" />
-                  The booking and the simulated payment are saved. No airline ticket has been issued — contact the airline to
-                  buy a real ticket.
-                </p>
-              </Notice>
-            ) : null}
+            {booking.status === 'CANCELLED' ? <Notice tone="danger">This booking was cancelled.</Notice> : null}
 
-            {booking.status === 'CANCELLED' ? <Notice tone="danger">This demo booking was cancelled.</Notice> : null}
+            <FlightItinerary booking={booking} />
 
             <div className="no-print flex flex-wrap gap-3">
               <Button variant="outline" onClick={copyReference}>
@@ -91,8 +126,11 @@ export default function BookingStatusPage({ reference }) {
               <Button variant="outline" onClick={() => window.print()}>
                 <Printer /> Print or save as PDF
               </Button>
+              <Link href="/account" className={buttonVariants({ variant: 'ghost' })}>
+                My bookings
+              </Link>
               <Link href="/flights" className={buttonVariants({ variant: 'ghost' })}>
-                Search more flights
+                Book another flight
               </Link>
             </div>
           </>

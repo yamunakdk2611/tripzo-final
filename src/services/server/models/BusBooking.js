@@ -1,0 +1,426 @@
+import { createHash, randomBytes } from "node:crypto";
+import pool from "../db.js";
+import HttpError from "../utils/HttpError.js";
+import Settings from "./Settings.js";
+import { isIsoDate, nowTimeInNepal, todayInNepal } from "../../../lib/format.js";
+import { priceTotals } from "../../../lib/pricing.js";
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const PHONE = /^\+?[0-9 ()-]{7,20}$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const LETTERS = "ABCDEF";
+const MAX_SEATS_PER_BOOKING = 10;
+const CATEGORIES = ["bus", "jeep"];
+
+/** Unpaid bookings hold their seats this long; after that the seats are offered again. */
+export const HOLD_MINUTES = 30;
+const holdsSeats = (alias) =>
+  `(${alias}.status IN ('CONFIRMED','COMPLETED') OR (${alias}.status = 'PENDING' AND ${alias}.created_at >= NOW() - INTERVAL ${HOLD_MINUTES} MINUTE))`;
+
+const nepalNow = () => `${todayInNepal()} ${nowTimeInNepal()}:00`;
+
+/** Rows of seat labels: "3A" is row 3, first seat from the left. The optional back row spans the bus. */
+export function seatLayout({ seatRows, seatsLeft, seatsRight, backRowSeats }) {
+  const rows = [];
+  for (let row = 1; row <= seatRows; row += 1) {
+    rows.push({
+      row,
+      left: [...LETTERS.slice(0, seatsLeft)].map((letter) => `${row}${letter}`),
+      right: [...LETTERS.slice(seatsLeft, seatsLeft + seatsRight)].map((letter) => `${row}${letter}`),
+    });
+  }
+  if (backRowSeats > 0) {
+    rows.push({ row: seatRows + 1, back: [...LETTERS.slice(0, backRowSeats)].map((letter) => `${seatRows + 1}${letter}`) });
+  }
+  return rows;
+}
+
+const layoutSeats = (layout) => layout.flatMap((row) => row.back || [...row.left, ...row.right]);
+
+function parseReserved(value) {
+  if (Array.isArray(value)) return value.map(String);
+  if (typeof value === "string" && value) {
+    try {
+      const parsed = JSON.parse(value);
+      return Array.isArray(parsed) ? parsed.map(String) : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
+
+const SCHEDULE_SELECT = `
+  SELECT s.id, s.route_id AS routeId, DATE_FORMAT(s.departure_at, '%Y-%m-%d %H:%i') AS departureAt, DATE_FORMAT(s.arrival_at, '%Y-%m-%d %H:%i') AS arrivalAt,
+         TIMESTAMPDIFF(MINUTE, s.departure_at, s.arrival_at) AS durationMinutes, s.fare, s.currency, s.reserved_seats AS reservedSeats,
+         s.schedule_status AS scheduleStatus, r.origin_city AS fromCity, r.destination_city AS toCity,
+         r.boarding_point AS boardingPoint, r.dropping_point AS droppingPoint, r.distance_km AS distanceKm,
+         b.bus_number AS busNumber, b.bus_type AS busType, b.seat_rows AS seatRows, b.seats_left AS seatsLeft,
+         b.seats_right AS seatsRight, b.back_row_seats AS backRowSeats, b.amenities, b.vehicle_category AS vehicleCategory,
+         o.name AS operator, o.logo_url AS operatorLogo, o.phone AS operatorPhone,
+         o.luggage_policy AS luggagePolicy, o.cancellation_policy AS cancellationPolicy
+  FROM bus_schedules s
+  JOIN bus_routes r ON r.id = s.route_id
+  JOIN buses b ON b.id = s.bus_id
+  JOIN bus_operators o ON o.id = b.operator_id`;
+
+function mapSchedule(row, taken = [], stops = []) {
+  const layoutInput = {
+    seatRows: Number(row.seatRows),
+    seatsLeft: Number(row.seatsLeft),
+    seatsRight: Number(row.seatsRight),
+    backRowSeats: Number(row.backRowSeats),
+  };
+  const layout = seatLayout(layoutInput);
+  const seats = layoutSeats(layout);
+  const reserved = parseReserved(row.reservedSeats).filter((seat) => seats.includes(seat));
+  const unavailable = new Set([...reserved, ...taken]);
+  return {
+    id: Number(row.id),
+    operator: row.operator,
+    operatorLogo: row.operatorLogo,
+    operatorPhone: row.operatorPhone,
+    luggagePolicy: row.luggagePolicy,
+    cancellationPolicy: row.cancellationPolicy,
+    vehicleCategory: row.vehicleCategory,
+    busNumber: row.busNumber,
+    busType: row.busType,
+    amenities: String(row.amenities || "").split(",").map((item) => item.trim()).filter(Boolean),
+    fromCity: row.fromCity,
+    toCity: row.toCity,
+    boardingPoint: row.boardingPoint,
+    droppingPoint: row.droppingPoint,
+    stops,
+    distanceKm: row.distanceKm === null ? null : Number(row.distanceKm),
+    departureAt: row.departureAt,
+    arrivalAt: row.arrivalAt,
+    durationMinutes: Number(row.durationMinutes),
+    fare: Number(row.fare),
+    currency: row.currency,
+    scheduleStatus: row.scheduleStatus,
+    totalSeats: seats.length,
+    availableSeats: seats.filter((seat) => !unavailable.has(seat)).length,
+    layout,
+    reservedSeats: reserved,
+    occupiedSeats: taken.filter((seat) => seats.includes(seat)),
+  };
+}
+
+/** A schedule without its seat map, for lists and confirmations. */
+function tripSummary(schedule) {
+  const summary = { ...schedule };
+  delete summary.layout;
+  delete summary.reservedSeats;
+  delete summary.occupiedSeats;
+  return summary;
+}
+
+/**
+ * Seats held by other bookings. Inside a booking transaction pass `{ locking: true }`: a plain SELECT
+ * reads the transaction's REPEATABLE READ snapshot, which can predate a booking that committed while
+ * this one waited for the schedule lock, and would let two people buy the same seat.
+ */
+async function takenSeats(connection, scheduleIds, excludeBookingId = 0, { locking = false } = {}) {
+  if (!scheduleIds.length) return new Map();
+  const [rows] = await connection.query(
+    `SELECT b.schedule_id AS scheduleId, p.seat_number AS seat
+     FROM bus_booking_passengers p JOIN bus_bookings b ON b.id = p.booking_id
+     WHERE b.schedule_id IN (?) AND b.id <> ? AND ${holdsSeats("b")}${locking ? " LOCK IN SHARE MODE" : ""}`,
+    [scheduleIds, excludeBookingId],
+  );
+  const bySchedule = new Map();
+  for (const row of rows) {
+    const key = Number(row.scheduleId);
+    bySchedule.set(key, [...(bySchedule.get(key) || []), row.seat]);
+  }
+  return bySchedule;
+}
+
+/** Active stops of each route in travel order. */
+async function routeStops(connection, routeIds) {
+  if (!routeIds.length) return new Map();
+  const [rows] = await connection.query(
+    `SELECT route_id AS routeId, stop_name AS name, stop_type AS type, minutes_from_departure AS minutesFromDeparture
+     FROM bus_route_stops WHERE route_id IN (?) AND status = 'active' ORDER BY route_id, stop_order`,
+    [routeIds],
+  );
+  const byRoute = new Map();
+  for (const row of rows) {
+    const key = Number(row.routeId);
+    const stop = {
+      name: row.name,
+      type: row.type,
+      minutesFromDeparture: row.minutesFromDeparture === null ? null : Number(row.minutesFromDeparture),
+    };
+    byRoute.set(key, [...(byRoute.get(key) || []), stop]);
+  }
+  return byRoute;
+}
+
+/** Where a traveller may get on and off: the route's bus parks plus its boarding/dropping stops. */
+export function boardingOptions(schedule) {
+  const named = (value) => (value ? [value] : []);
+  const stops = schedule.stops || [];
+  const unique = (list) => [...new Set(list)];
+  return {
+    boarding: unique([
+      ...named(schedule.boardingPoint),
+      ...stops.filter((stop) => stop.type === "boarding" || stop.type === "both").map((stop) => stop.name),
+    ]),
+    dropping: unique([
+      ...stops.filter((stop) => stop.type === "dropping" || stop.type === "both").map((stop) => stop.name),
+      ...named(schedule.droppingPoint),
+    ]),
+  };
+}
+
+function pickPoint(value, allowed, label) {
+  const point = String(value || "").trim();
+  if (!point) return allowed[0] || null;
+  if (!allowed.includes(point)) throw new HttpError(400, `Choose a ${label} point served by this bus.`);
+  return point;
+}
+
+function validatePassengers(passengers) {
+  if (!Array.isArray(passengers) || passengers.length < 1 || passengers.length > MAX_SEATS_PER_BOOKING) {
+    throw new HttpError(400, `Choose between 1 and ${MAX_SEATS_PER_BOOKING} seats.`);
+  }
+  const list = passengers.map((passenger) => {
+    const seat = String(passenger?.seat || "").trim().toUpperCase();
+    const fullName = String(passenger?.fullName || "").trim().replace(/\s+/g, " ");
+    const age = Number(passenger?.age);
+    const gender = passenger?.gender ? String(passenger.gender) : null;
+    if (!/^\d{1,2}[A-F]$/.test(seat)) throw new HttpError(400, "Each passenger needs a seat.");
+    if (fullName.length < 2 || fullName.length > 180) throw new HttpError(400, "Enter each passenger’s full name.");
+    if (!Number.isInteger(age) || age < 0 || age > 120) throw new HttpError(400, "Enter a valid age for each passenger.");
+    if (gender && !["male", "female", "other"].includes(gender)) throw new HttpError(400, "Choose a valid gender.");
+    return { seat, fullName, age, gender };
+  });
+  if (new Set(list.map((item) => item.seat)).size !== list.length) throw new HttpError(400, "Each passenger needs a different seat.");
+  return list;
+}
+
+const BusBooking = {
+  async cities() {
+    const [rows] = await pool.execute(
+      `SELECT DISTINCT r.origin_city AS fromCity, r.destination_city AS toCity
+       FROM bus_routes r
+       JOIN bus_schedules s ON s.route_id = r.id AND s.schedule_status = 'scheduled' AND s.departure_at > ?
+       WHERE r.status = 'active' ORDER BY r.origin_city, r.destination_city`,
+      [nepalNow()],
+    );
+    return rows;
+  },
+
+  async search({ from, to, date, passengers, category }) {
+    const origin = String(from || "").trim();
+    const destination = String(to || "").trim();
+    if (!origin || !destination || origin.toLowerCase() === destination.toLowerCase()) {
+      throw new HttpError(400, "Choose two different cities.");
+    }
+    if (!isIsoDate(date) || date < todayInNepal()) throw new HttpError(400, "Choose today or a later travel date.");
+    const seatsWanted = passengers === undefined || passengers === "" ? 1 : Number(passengers);
+    if (!Number.isInteger(seatsWanted) || seatsWanted < 1 || seatsWanted > MAX_SEATS_PER_BOOKING) {
+      throw new HttpError(400, `Choose between 1 and ${MAX_SEATS_PER_BOOKING} passengers.`);
+    }
+    const vehicle = category ? String(category) : "";
+    if (vehicle && !CATEGORIES.includes(vehicle)) throw new HttpError(400, "Choose bus or jeep.");
+
+    const [rows] = await pool.execute(
+      `${SCHEDULE_SELECT}
+       WHERE LOWER(r.origin_city) = LOWER(?) AND LOWER(r.destination_city) = LOWER(?)
+         AND DATE(s.departure_at) = ? AND s.departure_at > ?
+         AND s.schedule_status = 'scheduled' AND r.status = 'active' AND b.status = 'active' AND o.status = 'active'
+         AND (? = '' OR b.vehicle_category = ?)
+       ORDER BY s.departure_at`,
+      [origin, destination, date, nepalNow(), vehicle, vehicle],
+    );
+    const [taken, stops] = await Promise.all([
+      takenSeats(pool, rows.map((row) => Number(row.id))),
+      routeStops(pool, [...new Set(rows.map((row) => Number(row.routeId)))]),
+    ]);
+    return rows
+      .map((row) => tripSummary(mapSchedule(row, taken.get(Number(row.id)) || [], stops.get(Number(row.routeId)) || [])))
+      .filter((trip) => trip.availableSeats >= seatsWanted);
+  },
+
+  async schedule(id) {
+    const scheduleId = Number(id);
+    if (!Number.isSafeInteger(scheduleId) || scheduleId < 1) throw new HttpError(400, "Invalid bus schedule.");
+    const [rows] = await pool.execute(
+      `${SCHEDULE_SELECT} WHERE s.id = ? AND r.status = 'active' AND b.status = 'active' AND o.status = 'active' LIMIT 1`,
+      [scheduleId],
+    );
+    if (!rows.length) throw new HttpError(404, "This bus is no longer available.");
+    const [taken, stops] = await Promise.all([takenSeats(pool, [scheduleId]), routeStops(pool, [Number(rows[0].routeId)])]);
+    const schedule = mapSchedule(rows[0], taken.get(scheduleId) || [], stops.get(Number(rows[0].routeId)) || []);
+    return { ...schedule, points: boardingOptions(schedule) };
+  },
+
+  async create(input = {}, { customerId = null, idempotencyKey } = {}) {
+    if (!UUID.test(String(idempotencyKey || ""))) throw new HttpError(400, "A valid Idempotency-Key header is required.");
+    const scheduleId = Number(input.scheduleId);
+    const contactName = String(input.contactName || "").trim().replace(/\s+/g, " ");
+    const contactEmail = String(input.contactEmail || "").trim().toLowerCase();
+    const contactPhone = String(input.contactPhone || "").trim();
+    if (!Number.isSafeInteger(scheduleId) || scheduleId < 1) throw new HttpError(400, "Choose a bus.");
+    if (contactName.length < 2 || contactName.length > 180) throw new HttpError(400, "Enter the contact name.");
+    if (contactEmail.length > 254 || !EMAIL.test(contactEmail)) throw new HttpError(400, "Enter a valid contact email.");
+    if (!PHONE.test(contactPhone)) throw new HttpError(400, "Enter a valid contact phone number.");
+    const passengers = validatePassengers(input.passengers);
+    const requestedBoarding = String(input.boardingPoint || "").trim();
+    const requestedDropping = String(input.droppingPoint || "").trim();
+    const requestHash = createHash("sha256")
+      .update(JSON.stringify({ scheduleId, contactName, contactEmail, contactPhone, passengers, requestedBoarding, requestedDropping }))
+      .digest("hex");
+
+    const connection = await pool.getConnection();
+    try {
+      await connection.beginTransaction();
+      const [existing] = await connection.execute(
+        "SELECT booking_reference AS reference, request_hash AS requestHash FROM bus_bookings WHERE idempotency_key = ? LIMIT 1",
+        [idempotencyKey],
+      );
+      if (existing.length) {
+        if (existing[0].requestHash !== requestHash) throw new HttpError(409, "This booking request key was already used for different details.");
+        await connection.commit();
+        return this.getByReference(existing[0].reference);
+      }
+
+      // Locking the schedule row serialises bookings for the same bus so two people can't take one seat.
+      const [scheduleRows] = await connection.execute(
+        `${SCHEDULE_SELECT}
+         WHERE s.id = ? AND s.schedule_status = 'scheduled' AND s.departure_at > ?
+           AND r.status = 'active' AND b.status = 'active' AND o.status = 'active'
+         LIMIT 1 FOR UPDATE`,
+        [scheduleId, nepalNow()],
+      );
+      if (!scheduleRows.length) throw new HttpError(409, "This bus is no longer open for booking.");
+      const taken = (await takenSeats(connection, [scheduleId], 0, { locking: true })).get(scheduleId) || [];
+      const stops = (await routeStops(connection, [Number(scheduleRows[0].routeId)])).get(Number(scheduleRows[0].routeId)) || [];
+      const schedule = mapSchedule(scheduleRows[0], taken, stops);
+      const points = boardingOptions(schedule);
+      const boardingPoint = pickPoint(requestedBoarding, points.boarding, "boarding");
+      const droppingPoint = pickPoint(requestedDropping, points.dropping, "dropping");
+      if (boardingPoint && boardingPoint === droppingPoint) throw new HttpError(400, "Choose different boarding and dropping points.");
+      const seats = new Set(layoutSeats(schedule.layout));
+      const unavailable = new Set([...schedule.reservedSeats, ...schedule.occupiedSeats]);
+      for (const passenger of passengers) {
+        if (!seats.has(passenger.seat)) throw new HttpError(400, `Seat ${passenger.seat} doesn’t exist on this bus.`);
+        if (unavailable.has(passenger.seat)) throw new HttpError(409, `Seat ${passenger.seat} was just taken. Choose another seat.`);
+      }
+
+      const totals = priceTotals(schedule.fare * passengers.length, await Settings.servicePricing("bus", connection));
+      const reference = `BUS-${randomBytes(12).toString("hex").toUpperCase()}`;
+      const [insert] = await connection.execute(
+        `INSERT INTO bus_bookings (
+           booking_reference, schedule_id, user_id, contact_name, contact_email, contact_phone, seat_count, base_amount,
+           discount_amount, tax_amount, service_fee, total_amount, currency, idempotency_key, request_hash,
+           boarding_point, dropping_point
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          reference, scheduleId, customerId, contactName, contactEmail, contactPhone, passengers.length, totals.subtotal,
+          totals.discount, totals.tax, totals.serviceFee, totals.total, schedule.currency, idempotencyKey, requestHash,
+          boardingPoint, droppingPoint,
+        ],
+      );
+      for (const passenger of passengers) {
+        await connection.execute(
+          "INSERT INTO bus_booking_passengers (booking_id, seat_number, full_name, age, gender) VALUES (?, ?, ?, ?, ?)",
+          [insert.insertId, passenger.seat, passenger.fullName, passenger.age, passenger.gender],
+        );
+      }
+      await connection.commit();
+      return this.getByReference(reference);
+    } catch (error) {
+      await connection.rollback();
+      if (error.code === "ER_DUP_ENTRY") throw new HttpError(409, "This booking was already submitted. Refresh to see it.");
+      throw error;
+    } finally {
+      connection.release();
+    }
+  },
+
+  async getByReference(reference) {
+    const [rows] = await pool.execute(
+      `SELECT bk.id, bk.boarding_point AS boardingPoint, bk.dropping_point AS droppingPoint,
+              bk.booking_reference AS bookingReference, bk.contact_name AS contactName, bk.contact_email AS contactEmail,
+              bk.contact_phone AS contactPhone, bk.seat_count AS seatCount, bk.base_amount AS subtotal,
+              bk.discount_amount AS discount, bk.tax_amount AS tax, bk.service_fee AS serviceFee, bk.total_amount AS totalAmount,
+              bk.currency, bk.status, bk.payment_status AS paymentStatus, bk.created_at AS createdAt, bk.schedule_id AS scheduleId,
+              sp.provider AS paymentProvider
+       FROM bus_bookings bk
+       LEFT JOIN service_payments sp ON sp.booking_type = 'bus' AND sp.booking_id = bk.id
+       WHERE bk.booking_reference = ? LIMIT 1`,
+      [reference],
+    );
+    if (!rows.length) return null;
+    const booking = rows[0];
+    const [[scheduleRows], [passengerRows]] = await Promise.all([
+      pool.execute(`${SCHEDULE_SELECT} WHERE s.id = ? LIMIT 1`, [booking.scheduleId]),
+      pool.execute(
+        "SELECT seat_number AS seat, full_name AS fullName, age, gender FROM bus_booking_passengers WHERE booking_id = ? ORDER BY id",
+        [booking.id],
+      ),
+    ]);
+    const stops = (await routeStops(pool, [Number(scheduleRows[0].routeId)])).get(Number(scheduleRows[0].routeId)) || [];
+    const trip = tripSummary(mapSchedule(scheduleRows[0], [], stops));
+    delete trip.availableSeats;
+    return {
+      bookingReference: booking.bookingReference,
+      boardingPoint: booking.boardingPoint || trip.boardingPoint,
+      droppingPoint: booking.droppingPoint || trip.droppingPoint,
+      contactName: booking.contactName,
+      contactEmail: booking.contactEmail,
+      contactPhone: booking.contactPhone,
+      seatCount: Number(booking.seatCount),
+      subtotal: Number(booking.subtotal),
+      discount: Number(booking.discount),
+      tax: Number(booking.tax),
+      serviceFee: Number(booking.serviceFee),
+      totalAmount: Number(booking.totalAmount),
+      currency: booking.currency,
+      status: booking.status,
+      paymentStatus: booking.paymentStatus,
+      paymentProvider: booking.paymentProvider,
+      createdAt: booking.createdAt,
+      holdExpired: booking.status === "PENDING" && Date.now() - new Date(booking.createdAt).getTime() > HOLD_MINUTES * 60000,
+      passengers: passengerRows.map((row) => ({ ...row, age: Number(row.age) })),
+      trip,
+    };
+  },
+
+  /** The customer account that made a booking: undefined if the booking doesn't exist, null for a guest booking. */
+  async ownerId(reference) {
+    const [rows] = await pool.execute("SELECT user_id AS userId FROM bus_bookings WHERE booking_reference = ? LIMIT 1", [reference]);
+    if (!rows.length) return undefined;
+    return rows[0].userId === null ? null : Number(rows[0].userId);
+  },
+
+  /** A stale unpaid booking may only be paid if nobody has taken its seats since the hold ran out. */
+  async assertSeatsStillHeld(connection, bookingId) {
+    const [rows] = await connection.execute(
+      `SELECT schedule_id AS scheduleId, created_at >= NOW() - INTERVAL ${HOLD_MINUTES} MINUTE AS fresh FROM bus_bookings WHERE id = ?`,
+      [bookingId],
+    );
+    const booking = rows[0];
+    if (!booking) return;
+    const [scheduleRows] = await connection.execute(
+      "SELECT reserved_seats AS reservedSeats, departure_at > ? AS upcoming FROM bus_schedules WHERE id = ? FOR UPDATE",
+      [nepalNow(), booking.scheduleId],
+    );
+    if (!Number(scheduleRows[0]?.upcoming)) throw new HttpError(409, "This bus has already departed.");
+    if (Number(booking.fresh)) return;
+    const [mine] = await connection.execute("SELECT seat_number AS seat FROM bus_booking_passengers WHERE booking_id = ?", [bookingId]);
+    const others = new Set([
+      ...((await takenSeats(connection, [Number(booking.scheduleId)], bookingId, { locking: true })).get(Number(booking.scheduleId)) || []),
+      ...parseReserved(scheduleRows[0].reservedSeats),
+    ]);
+    const lost = mine.map((row) => row.seat).filter((seat) => others.has(seat));
+    if (lost.length) {
+      throw new HttpError(409, `The hold on seat ${lost.join(", ")} expired and it was booked by someone else. Please book again.`);
+    }
+  },
+};
+
+export default BusBooking;

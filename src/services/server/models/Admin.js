@@ -17,8 +17,26 @@ const mapFlight = (row) => ({
   fareStatus: row.fareStatus || null,
   scheduleStatus: row.scheduleStatus,
   operatingDays: row.operatingDays,
-  fareType: row.fareType || "base_fare",
+  effectiveUntil: row.effectiveUntil,
+  scope: row.fromCountry === "NP" && row.toCountry === "NP" ? "domestic" : "international",
+  dataSource: row.dataSource,
+  sourceUrl: row.sourceUrl,
+  sourceCheckedOn: row.sourceCheckedOn,
+  publishedFares: Number(row.publishedFares || 0),
+  aircraft: row.aircraft,
+  baggageKg: row.baggageKg,
+  cabinBaggageKg: row.cabinBaggageKg,
+  seatCapacity: row.seatCapacity,
+  seatRows: row.seatRows,
+  seatColumns: row.seatColumns,
 });
+
+const optionalInt = (value, min, max, label) => {
+  if (value === undefined || value === null || value === "") return null;
+  const number = Number(value);
+  if (!Number.isSafeInteger(number) || number < min || number > max) throw new HttpError(400, `${label} must be a whole number from ${min} to ${max}.`);
+  return number;
+};
 
 const Admin = {
   async flights() {
@@ -30,17 +48,21 @@ const Admin = {
               fs.departure_airport_id AS departureAirportId,
               fs.arrival_airport_id AS arrivalAirportId,
               dep.iata_code AS fromCode, arr.iata_code AS toCode,
-              DATE_FORMAT(fs.departure_at, '%Y-%m-%dT%H:%i:%s') AS departureAt,
-              DATE_FORMAT(fs.arrival_at, '%Y-%m-%dT%H:%i:%s') AS arrivalAt,
-              f.amount AS price, f.currency, f.fare_status AS fareStatus
-              , f.fare_type AS fareType
+              dep.country_code AS fromCountry, arr.country_code AS toCountry,
+              DATE_FORMAT(fs.departure_at, '%Y-%m-%dT%H:%i') AS departureAt,
+              DATE_FORMAT(fs.arrival_at, '%Y-%m-%dT%H:%i') AS arrivalAt,
+              DATE_FORMAT(COALESCE(fs.effective_until, fs.departure_at), '%Y-%m-%d') AS effectiveUntil,
+              fs.data_source AS dataSource, fs.source_url AS sourceUrl, DATE_FORMAT(fs.source_checked_on, '%Y-%m-%d') AS sourceCheckedOn,
+              f.amount AS price, f.currency, f.fare_status AS fareStatus,
+              (SELECT COUNT(*) FROM fares fc WHERE fc.flight_schedule_id = fs.id AND fc.fare_status = 'published') AS publishedFares,
+              fs.aircraft, fs.baggage_kg AS baggageKg, fs.cabin_baggage_kg AS cabinBaggageKg, fs.seat_capacity AS seatCapacity,
+              fs.seat_rows AS seatRows, fs.seat_columns AS seatColumns
        FROM flight_schedules fs
        JOIN airlines al ON al.id = fs.airline_id
        JOIN airports dep ON dep.id = fs.departure_airport_id
        JOIN airports arr ON arr.id = fs.arrival_airport_id
        LEFT JOIN fares f ON f.id = (
          SELECT f2.id FROM fares f2 WHERE f2.flight_schedule_id = fs.id
-           AND f2.fare_type = 'base_fare'
            AND f2.fare_status IN ('published', 'unverified')
          ORDER BY (f2.fare_status = 'published') DESC, f2.amount ASC, f2.id ASC LIMIT 1
        )
@@ -56,11 +78,14 @@ const Admin = {
     return flight;
   },
 
+  /**
+   * Saves a schedule: the first flight's local departure/arrival, how long it runs and on which weekdays.
+   * Schedules carry no price; fares are added separately under Fares.
+   */
   async saveFlight(input, id = null) {
     const airlineId = Number(input.airlineId);
     const departureAirportId = Number(input.departureAirportId);
     const arrivalAirportId = Number(input.arrivalAirportId);
-    const price = Number(input.price);
     const localDateTime = (value) => {
       const text = String(value || "").trim();
       if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?$/.test(text)) return null;
@@ -70,20 +95,47 @@ const Admin = {
         ? iso.replace("T", " ")
         : null;
     };
+    const isDate = (value) => /^\d{4}-\d{2}-\d{2}$/.test(value) && new Date(`${value}T00:00:00Z`).toISOString().startsWith(value);
     const departure = localDateTime(input.departureAt);
     const arrival = localDateTime(input.arrivalAt);
     const flightNumber = String(input.flightNumber || "").trim().toUpperCase();
-    const currency = String(input.currency || "NPR").trim().toUpperCase();
     const scheduleStatus = String(input.scheduleStatus || "scheduled");
-    const validDays = ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"];
-    const operatingDays = Array.isArray(input.operatingDays) && input.operatingDays.length ? [...new Set(input.operatingDays)] : [new Date(`${departure?.slice(0,10)}T00:00:00Z`).toLocaleDateString("en-US",{weekday:"long",timeZone:"UTC"})];
-    const fareType = String(input.fareType || "base_fare").trim();
-    if (![airlineId, departureAirportId, arrivalAirportId].every(Number.isSafeInteger) || departureAirportId === arrivalAirportId || !/^[A-Z0-9][A-Z0-9-]{1,14}$/.test(flightNumber) || !Number.isFinite(price) || price < 0 || price > 99999999 || !/^[A-Z]{3}$/.test(currency) || !departure || !arrival || arrival <= departure || !["scheduled","cancelled","completed"].includes(scheduleStatus) || operatingDays.some(d=>!validDays.includes(d)) || !fareType || fareType.length>50) {
-      throw new HttpError(400, "Enter a valid flight, route, date, and fare.");
+    const validDays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+    if (![airlineId, departureAirportId, arrivalAirportId].every(Number.isSafeInteger) || departureAirportId === arrivalAirportId) {
+      throw new HttpError(400, "Choose an airline and two different airports.");
     }
-    const depSql = departure;
-    const arrSql = arrival;
-    const travelDate = depSql.slice(0, 10);
+    if (!/^[A-Z0-9][A-Z0-9-]{1,14}$/.test(flightNumber)) throw new HttpError(400, "Enter a valid flight number, such as U4-601.");
+    if (!departure || !arrival || arrival <= departure) throw new HttpError(400, "Enter the first departure, and an arrival after it (local airport times).");
+    if (!["scheduled", "cancelled", "completed"].includes(scheduleStatus)) throw new HttpError(400, "Choose a valid schedule status.");
+
+    const effectiveFrom = departure.slice(0, 10);
+    const effectiveUntil = String(input.effectiveUntil || "").trim() || effectiveFrom;
+    if (!isDate(effectiveUntil) || effectiveUntil < effectiveFrom) throw new HttpError(400, "“Runs until” must be on or after the first departure date.");
+    if (effectiveUntil > `${Number(effectiveFrom.slice(0, 4)) + 2}${effectiveFrom.slice(4)}`) throw new HttpError(400, "A schedule can run for at most two years.");
+    const weekday = new Date(`${effectiveFrom}T00:00:00Z`).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" });
+    const operatingDays = Array.isArray(input.operatingDays) && input.operatingDays.length ? [...new Set(input.operatingDays)] : [weekday];
+    if (operatingDays.some((day) => !validDays.includes(day))) throw new HttpError(400, "Choose valid operating days.");
+    if (!operatingDays.includes(weekday)) throw new HttpError(400, `The first departure is a ${weekday}, so ${weekday} must be an operating day.`);
+
+    const dataSource = String(input.dataSource || "").trim().slice(0, 255) || "Tripzo admin";
+    const sourceUrl = String(input.sourceUrl || "").trim() || null;
+    if (sourceUrl && (sourceUrl.length > 1000 || !/^https:\/\/[^\s]+$/.test(sourceUrl))) throw new HttpError(400, "The source link must be an https:// address.");
+    const sourceCheckedOn = String(input.sourceCheckedOn || "").trim() || null;
+    if (sourceCheckedOn && !isDate(sourceCheckedOn)) throw new HttpError(400, "Enter a valid date for when the source was checked.");
+    if (sourceCheckedOn && !sourceUrl) throw new HttpError(400, "Add the source link that was checked.");
+
+    const seatColumns = String(input.seatColumns || "").trim().toUpperCase() || null;
+    if (seatColumns && !/^[A-K]{1,4}(-[A-K]{1,4}){0,2}$/.test(seatColumns)) throw new HttpError(400, "Seat layout must look like AB-CD (letters, a dash for each aisle).");
+    const details = [
+      String(input.aircraft || "").trim().slice(0, 80) || null,
+      optionalInt(input.baggageKg, 0, 100, "Checked baggage"),
+      optionalInt(input.cabinBaggageKg, 0, 30, "Cabin baggage"),
+      optionalInt(input.seatCapacity, 1, 900, "Seat capacity"),
+      optionalInt(input.seatRows, 1, 99, "Seat rows"),
+      seatColumns,
+    ];
+    if ((details[4] === null) !== (seatColumns === null)) throw new HttpError(400, "Enter both seat rows and the seat layout, or neither.");
+
     const connection = await pool.getConnection();
     try {
       await connection.beginTransaction();
@@ -94,30 +146,30 @@ const Admin = {
         [airlineId, departureAirportId, arrivalAirportId],
       );
       if (!Number(refRows[0].airlineOk) || !Number(refRows[0].depOk) || !Number(refRows[0].arrOk)) throw new HttpError(400, "Select an active airline and two active airports.");
+      const values = [
+        airlineId, departureAirportId, arrivalAirportId, flightNumber, departure, arrival, effectiveFrom, effectiveUntil,
+        JSON.stringify(operatingDays), scheduleStatus, dataSource, sourceUrl, sourceCheckedOn, ...details,
+      ];
       let scheduleId = id;
       if (id) {
         const [result] = await connection.execute(
           `UPDATE flight_schedules SET airline_id = ?, departure_airport_id = ?, arrival_airport_id = ?,
            flight_number = ?, departure_at = ?, arrival_at = ?, effective_from = ?, effective_until = ?,
-           operating_days = ?, schedule_status = ? WHERE id = ?`,
-          [airlineId, departureAirportId, arrivalAirportId, flightNumber, depSql, arrSql, travelDate, travelDate, JSON.stringify(operatingDays), scheduleStatus, id],
+           operating_days = ?, schedule_status = ?, data_source = ?, source_url = ?, source_checked_on = ?,
+           aircraft = ?, baggage_kg = ?, cabin_baggage_kg = ?, seat_capacity = ?, seat_rows = ?, seat_columns = ?
+           WHERE id = ?`,
+          [...values, id],
         );
         if (!result.affectedRows) throw new HttpError(404, "Flight schedule not found.");
       } else {
         const [result] = await connection.execute(
-          `INSERT INTO flight_schedules (airline_id, departure_airport_id, arrival_airport_id,
-           flight_number, departure_at, arrival_at, schedule_status, data_source,
-           effective_from, effective_until, operating_days)
-           VALUES (?, ?, ?, ?, ?, ?, ?, 'Tripzo admin', ?, ?, ?)`,
-          [airlineId, departureAirportId, arrivalAirportId, flightNumber, depSql, arrSql, scheduleStatus, travelDate, travelDate, JSON.stringify(operatingDays)],
+          `INSERT INTO flight_schedules (airline_id, departure_airport_id, arrival_airport_id, flight_number, departure_at, arrival_at,
+           effective_from, effective_until, operating_days, schedule_status, data_source, source_url, source_checked_on,
+           aircraft, baggage_kg, cabin_baggage_kg, seat_capacity, seat_rows, seat_columns)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          values,
         );
         scheduleId = result.insertId;
-      }
-      const [fareRows] = await connection.execute("SELECT id FROM fares WHERE flight_schedule_id = ? AND fare_type = 'base_fare' ORDER BY id LIMIT 1", [scheduleId]);
-      if (fareRows.length) {
-        await connection.execute("UPDATE fares SET amount = ?, currency = ?, fare_type = ?, fare_status = 'unverified', fare_source = 'Admin-entered; not independently verified', source_verified_at = NULL WHERE id = ?", [price, currency, fareType, fareRows[0].id]);
-      } else {
-        await connection.execute("INSERT INTO fares (flight_schedule_id, amount, currency, fare_type, fare_status, fare_source) VALUES (?, ?, ?, ?, 'unverified', 'Admin-entered; not independently verified')", [scheduleId, price, currency, fareType]);
       }
       await connection.commit();
       return scheduleId;
@@ -125,7 +177,9 @@ const Admin = {
       await connection.rollback();
       if (error.code === "ER_ROW_IS_REFERENCED_2") throw new HttpError(409, "This schedule is referenced by a booking and cannot be changed.");
       throw error;
-    } finally { connection.release(); }
+    } finally {
+      connection.release();
+    }
   },
 
   async deleteFlight(id) {

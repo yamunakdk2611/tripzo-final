@@ -1,55 +1,55 @@
 'use client';
 
+import { zodResolver } from '@hookform/resolvers/zod';
 import { Search } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useForm } from 'react-hook-form';
+import { z } from 'zod';
 
 import { Container } from '@/components/common/Container';
 import { Field, Input } from '@/components/common/form';
-import { Notice } from '@/components/common/states';
 import { Button } from '@/components/ui/button';
+import { bookingPath } from '@/lib/references';
 
-const PREFIXES = [
-  { prefix: 'TZ-DEMO-', base: '/flights/booking' },
-  { prefix: 'HTL-', base: '/stays/booking' },
-  { prefix: 'TAX-', base: '/taxi/booking' },
-];
+const schema = z.object({
+  reference: z
+    .string()
+    .trim()
+    .min(1, 'Enter your booking reference')
+    .refine((value) => bookingPath(value) !== null, {
+      message:
+        'That isn’t a Tripzo reference. Flights look like TZ-DEMO-…, hotels HTL-…, taxis TAX-… and buses BUS-…, followed by letters A–F and digits.',
+    }),
+});
 
 export default function FindBookingPage() {
   const router = useRouter();
-  const [value, setValue] = useState('');
-  const [error, setError] = useState('');
+  const {
+    register,
+    handleSubmit,
+    formState: { errors, isSubmitting, isSubmitSuccessful },
+  } = useForm({ resolver: zodResolver(schema), defaultValues: { reference: '' } });
 
-  function onSubmit(event) {
-    event.preventDefault();
-    const reference = value.trim().toUpperCase();
-    const match = PREFIXES.find((item) => reference.startsWith(item.prefix));
-    if (!match) {
-      setError('That doesn’t look like a Tripzo reference. Flight references start with TZ-DEMO-, hotel with HTL- and taxi with TAX-.');
-      return;
-    }
-    router.push(`${match.base}/${encodeURIComponent(reference)}`);
+  function onSubmit({ reference }) {
+    router.push(bookingPath(reference));
   }
 
   return (
     <Container className="max-w-xl py-14 sm:py-20">
-      <h1 className="text-3xl font-extrabold tracking-tight text-[#12326B]">Find your booking</h1>
-      <p className="mt-2 text-[#020522]/70">Enter the reference from your confirmation. It works for flights, hotels and taxis.</p>
-      <form onSubmit={onSubmit} className="mt-8 space-y-4" noValidate>
-        <Field label="Booking reference">
+      <h1 className="text-3xl font-extrabold tracking-tight text-[#012438]">Find your booking</h1>
+      <p className="mt-2 text-[#17202A]/70">Enter the reference from your confirmation. It works for flights, hotels, taxis and buses. Flight itineraries and bus tickets open only after you sign in to the account that booked them.</p>
+      <form onSubmit={handleSubmit(onSubmit)} className="mt-8 space-y-4" noValidate>
+        <Field label="Booking reference" error={errors.reference?.message}>
           <Input
-            value={value}
-            onChange={(event) => {
-              setValue(event.target.value);
-              setError('');
-            }}
-            placeholder="TZ-DEMO-…, HTL-… or TAX-…"
+            placeholder="TZ-DEMO-…, HTL-…, TAX-… or BUS-…"
             autoComplete="off"
-            invalid={!!error}
+            autoCapitalize="characters"
+            spellCheck={false}
+            invalid={!!errors.reference}
+            {...register('reference')}
           />
         </Field>
-        {error ? <Notice tone="danger">{error}</Notice> : null}
-        <Button type="submit" variant="accent" size="lg" disabled={!value.trim()}>
+        <Button type="submit" variant="accent" size="lg" className="w-full sm:w-auto" loading={isSubmitting || isSubmitSuccessful}>
           <Search /> Find booking
         </Button>
       </form>

@@ -37,18 +37,20 @@ export default function AdminLoginPage() {
       router.replace('/admin');
       router.refresh();
     } catch (error) {
-      setSubmitError(errorMessage(error));
+      const message = errorMessage(error);
+      setSubmitError(message);
+      toast.error(message);
     }
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-[linear-gradient(160deg,#12326B_0%,#020522_100%)] px-4 py-12">
+    <main className="flex min-h-screen items-center justify-center bg-[linear-gradient(160deg,#012438_0%,#17202A_100%)] px-4 py-12">
       <div className="w-full max-w-md rounded-3xl bg-white p-8 shadow-2xl">
-        <span className="text-[#12326B]">
+        <span className="text-[#012438]">
           <Logo />
         </span>
-        <h1 className="mt-6 text-2xl font-extrabold tracking-tight text-[#12326B]">Admin sign in</h1>
-        <p className="mt-1 text-sm text-[#020522]/65">For Tripzo staff only.</p>
+        <h1 className="mt-6 text-2xl font-extrabold tracking-tight text-[#012438]">Admin sign in</h1>
+        <p className="mt-1 text-sm text-[#17202A]/65">For Tripzo staff only.</p>
         <form onSubmit={handleSubmit(onSubmit)} noValidate className="mt-6 space-y-4">
           <Field label="Email" error={errors.email?.message}>
             <Input type="email" autoComplete="username" invalid={!!errors.email} {...register('email')} />
@@ -61,7 +63,7 @@ export default function AdminLoginPage() {
             Sign in
           </Button>
         </form>
-        <Link href="/" className="mt-6 block text-center text-sm font-semibold text-[#1F5FBF] hover:underline">
+        <Link href="/" className="mt-4 block py-2 text-center text-sm font-semibold text-[#0193E8] hover:underline">
           Back to the website
         </Link>
       </div>

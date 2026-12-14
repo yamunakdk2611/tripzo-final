@@ -19,7 +19,7 @@ function buildSchema(maxPassengers) {
       pickupDate: z.string().min(1, 'Pick a date').refine((value) => value >= todayInNepal(), 'Pick today or a later date'),
       pickupTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Pick a pickup time'),
       passengers: z.number().int().min(1).max(maxPassengers, `This vehicle seats up to ${maxPassengers}`),
-      customerName: z.string().trim().min(2, 'Enter your name'),
+      customerName: z.string().trim().min(2, 'Enter your name').max(180, 'Use 180 characters or fewer'),
       customerPhone: z.string().trim().regex(/^\+?[0-9 ()-]{7,20}$/, 'Enter a valid phone number'),
     })
     .refine((values) => values.pickupDate !== todayInNepal() || values.pickupTime > nowTimeInNepal(), {
@@ -30,6 +30,8 @@ function buildSchema(maxPassengers) {
 
 export function TaxiBookingForm({ route, customer, onBooked }) {
   const [submitError, setSubmitError] = useState('');
+  // Stays true after success so the button can't create a second booking while the page changes.
+  const [booked, setBooked] = useState(false);
   const schema = useMemo(() => buildSchema(route.maxPassengers), [route.maxPassengers]);
 
   const {
@@ -52,6 +54,7 @@ export function TaxiBookingForm({ route, customer, onBooked }) {
     try {
       const booking = await taxiService.book({ routeId: route.id, ...values, paymentMethod: 'cash' });
       toast.success('Taxi booked. Pay the driver in cash.');
+      setBooked(true);
       onBooked(booking.bookingReference);
     } catch (error) {
       const message = errorMessage(error);
@@ -62,12 +65,12 @@ export function TaxiBookingForm({ route, customer, onBooked }) {
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
-      <div className="rounded-2xl bg-[#EEF4F9] p-4">
-        <p className="font-extrabold text-[#12326B]">
+      <div className="rounded-2xl bg-[#E8F4FD] p-4">
+        <p className="font-extrabold text-[#012438]">
           {route.pickupLocation} → {route.destination}
         </p>
-        <p className="mt-1 text-2xl font-extrabold text-[#12326B]">{formatMoney(route.fare, route.currency)}</p>
-        <p className="text-xs font-semibold text-[#020522]/60">Fixed fare for the whole vehicle · {route.vehicleType}</p>
+        <p className="mt-1 text-2xl font-extrabold text-[#012438]">{formatMoney(route.fare, route.currency)}</p>
+        <p className="text-xs font-semibold text-[#17202A]/60">Fixed fare for the whole vehicle · {route.vehicleType}</p>
       </div>
 
       <div className="grid grid-cols-2 gap-3">
@@ -97,7 +100,7 @@ export function TaxiBookingForm({ route, customer, onBooked }) {
       <Notice>Pay the driver in cash. Online payment isn’t available yet.</Notice>
       {submitError ? <Notice tone="danger">{submitError}</Notice> : null}
 
-      <Button type="submit" variant="accent" size="lg" className="w-full" loading={isSubmitting}>
+      <Button type="submit" variant="accent" size="lg" className="w-full" loading={isSubmitting || booked}>
         Book this taxi
       </Button>
     </form>

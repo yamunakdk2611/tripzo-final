@@ -43,7 +43,9 @@ function AuthForm({ mode }) {
       toast.success(isLogin ? 'Signed in' : 'Account created');
       await refresh();
     } catch (error) {
-      setSubmitError(errorMessage(error));
+      const message = errorMessage(error);
+      setSubmitError(message);
+      toast.error(message);
     }
   }
 
@@ -76,15 +78,15 @@ export function AuthPanel() {
       role="tab"
       aria-selected={mode === value}
       onClick={() => setMode(value)}
-      className={cn('flex-1 rounded-xl px-4 py-2.5 text-sm font-bold transition', mode === value ? 'bg-white text-[#12326B] shadow-sm' : 'text-[#020522]/60 hover:text-[#12326B]')}
+      className={cn('flex-1 rounded-xl px-4 py-2.5 text-sm font-bold transition', mode === value ? 'bg-white text-[#012438] shadow-sm' : 'text-[#17202A]/60 hover:text-[#012438]')}
     >
       {label}
     </button>
   );
 
   return (
-    <div className="mx-auto w-full max-w-md rounded-3xl bg-white p-6 shadow-[0_24px_60px_-34px_rgba(1,36,56,0.6)] ring-1 ring-[#BED6E9] sm:p-8">
-      <div role="tablist" aria-label="Account" className="mb-6 flex gap-1 rounded-2xl bg-[#EEF4F9] p-1">
+    <div className="mx-auto w-full max-w-md rounded-3xl bg-white p-6 shadow-[0_24px_60px_-34px_rgba(1,36,56,0.6)] ring-1 ring-[#E2E8F0] sm:p-8">
+      <div role="tablist" aria-label="Account" className="mb-6 flex gap-1 rounded-2xl bg-[#E8F4FD] p-1">
         {tab('login', 'Sign in')}
         {tab('register', 'Create account')}
       </div>

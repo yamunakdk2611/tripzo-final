@@ -43,7 +43,9 @@ function ProfileForm({ profile }) {
       await adminService.updateProfile(values);
       toast.success('Profile saved');
     } catch (error) {
-      setSubmitError(errorMessage(error));
+      const message = errorMessage(error);
+      setSubmitError(message);
+      toast.error(message);
     }
   }
 
@@ -79,7 +81,9 @@ function PasswordForm() {
       toast.success('Password changed');
       reset();
     } catch (error) {
-      setSubmitError(errorMessage(error));
+      const message = errorMessage(error);
+      setSubmitError(message);
+      toast.error(message);
     }
   }
 
@@ -107,18 +111,18 @@ export default function SettingsPage() {
 
   return (
     <div>
-      <h1 className="text-2xl font-extrabold tracking-tight text-[#12326B]">Settings</h1>
-      <p className="mt-1 text-sm text-[#020522]/65">Your administrator profile and password.</p>
+      <h1 className="text-2xl font-extrabold tracking-tight text-[#012438]">Settings</h1>
+      <p className="mt-1 text-sm text-[#17202A]/65">Your administrator profile and password.</p>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
-        <section className="rounded-2xl bg-white p-6 ring-1 ring-[#BED6E9]">
-          <h2 className="mb-4 text-lg font-extrabold text-[#12326B]">Profile</h2>
+        <section className="rounded-2xl bg-white p-6 ring-1 ring-[#E2E8F0]">
+          <h2 className="mb-4 text-lg font-extrabold text-[#012438]">Profile</h2>
           {loading ? <LoadingState rows={2} /> : null}
           {error ? <ErrorState message={errorMessage(error)} onRetry={reload} /> : null}
           {data ? <ProfileForm profile={data} /> : null}
         </section>
-        <section className="rounded-2xl bg-white p-6 ring-1 ring-[#BED6E9]">
-          <h2 className="mb-4 text-lg font-extrabold text-[#12326B]">Password</h2>
+        <section className="rounded-2xl bg-white p-6 ring-1 ring-[#E2E8F0]">
+          <h2 className="mb-4 text-lg font-extrabold text-[#012438]">Password</h2>
           <PasswordForm />
         </section>
       </div>

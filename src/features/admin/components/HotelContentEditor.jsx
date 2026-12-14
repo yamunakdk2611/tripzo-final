@@ -26,7 +26,9 @@ function ContentForm({ hotelId, initial, onSaved }) {
       toast.success('Photos, facilities and nearby places saved');
       onSaved();
     } catch (error) {
-      setSubmitError(errorMessage(error));
+      const message = errorMessage(error);
+      setSubmitError(message);
+      toast.error(message);
     } finally {
       setSaving(false);
     }
@@ -55,9 +57,9 @@ export function HotelContentEditor({ hotelId }) {
   const { data, error, loading, reload } = useRequest(() => adminService.hotelContent(hotelId), [hotelId]);
 
   return (
-    <section className="rounded-2xl bg-white p-6 ring-1 ring-[#BED6E9]">
-      <h2 className="text-lg font-extrabold text-[#12326B]">Photos, facilities and nearby places</h2>
-      <p className="mb-5 mt-1 text-sm text-[#020522]/65">Saving replaces the existing lists for this hotel.</p>
+    <section className="rounded-2xl bg-white p-6 ring-1 ring-[#E2E8F0]">
+      <h2 className="text-lg font-extrabold text-[#012438]">Photos, facilities and nearby places</h2>
+      <p className="mb-5 mt-1 text-sm text-[#17202A]/65">Saving replaces the existing lists for this hotel.</p>
       {loading ? <LoadingState rows={2} /> : null}
       {error ? <ErrorState message={errorMessage(error)} onRetry={reload} /> : null}
       {data ? <ContentForm hotelId={hotelId} initial={contentToText(data)} onSaved={reload} key={JSON.stringify(data)} /> : null}

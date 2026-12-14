@@ -6,27 +6,23 @@ import HttpError from "../utils/HttpError.js";
 import createSlug, { buildUniqueSlug } from "../utils/createSlug.js";
 import AdminManagement, { intId } from "../models/AdminManagement.js";
 import pool from "../db.js";
-const loginAttempts = new Map();
-const MAX_ATTEMPTS = 10;
-const WINDOW_MS = 15 * 60 * 1000;
+import { assertLoginAllowed, clearLoginFailures, recordLoginFailure } from "../utils/loginLimiter.js";
+import { adminCancelBooking } from "../services/cancellations.js";
 
 export async function login(req, res, next) {
   try {
     const email = String(req.body?.email || "").trim().toLowerCase();
     const password = String(req.body?.password || "");
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 1 || password.length > 200) throw new HttpError(400, "Enter a valid email and password.");
-    const key = `${req.ip}:${email}`;
-    const now = Date.now();
-    const attempt = loginAttempts.get(key);
-    if (attempt && now - attempt.startedAt < WINDOW_MS && attempt.count >= MAX_ATTEMPTS) throw new HttpError(429, "Too many sign-in attempts. Try again later.");
+    const key = `admin:${req.ip}:${email}`;
+    assertLoginAllowed(key);
     const user = await User.findByEmail(email);
     const validPassword = await verifyPassword(password, user?.passwordHash);
     if (!user || user.role !== "admin" || user.accountStatus !== "active" || !validPassword) {
-      const updated = !attempt || now - attempt.startedAt >= WINDOW_MS ? { startedAt: now, count: 1 } : { ...attempt, count: attempt.count + 1 };
-      loginAttempts.set(key, updated);
+      recordLoginFailure(key);
       throw new HttpError(401, "Email or password is incorrect.");
     }
-    loginAttempts.delete(key);
+    clearLoginFailures(key);
     await AdminManagement.audit(user.id, req, "login", "session", user.id, "Admin signed in");
     return res.json({ success: true, token: createAdminToken(user), user: { id: user.id, fullName: user.fullName, email: user.email, role: user.role } });
   } catch (error) { return next(error); }
@@ -55,15 +51,15 @@ export const saveAirport = managementWrite(async req => {const id=req.params.id?
 export const deleteAirport = managementWrite(async req => {const id=entityId(req);const status=await AdminManagement.deleteAirport(id);await AdminManagement.audit(req.admin.id,req,"deactivate","airport",id,"Airport deactivated or deleted");return {status};});
 export const hotels = managementGet(req => AdminManagement.hotels({search:String(req.query.search||"").slice(0,100),status:String(req.query.status||"")}));
 export const hotel = managementGet(req => AdminManagement.hotel(entityId(req)));
-export const saveHotel = managementWrite(async req=>{const id=req.params.id?entityId(req):null;const saved=await AdminManagement.saveHotel(req.body||{},id);await AdminManagement.audit(req.admin.id,req,id?"update":"create","hotel",saved,"Hotel saved");return{id:saved};},req=>req.params.id?200:201);
+export const saveHotel = managementWrite(async req=>{const id=req.params.id?entityId(req):null;const saved=await AdminManagement.saveHotel(req.body||{},id);await AdminManagement.saveHotelPolicies(saved,req.body||{});await AdminManagement.audit(req.admin.id,req,id?"update":"create","hotel",saved,"Hotel saved");return{id:saved};},req=>req.params.id?200:201);
 export const deleteHotel = managementWrite(async req=>{const id=entityId(req);await AdminManagement.deleteHotel(id);await AdminManagement.audit(req.admin.id,req,"deactivate","hotel",id,"Hotel deactivated");return{id};});
 export const rooms = managementGet(req=>AdminManagement.rooms(entityId({params:{id:req.params.hotelId}})));
 export const saveRoom = managementWrite(async req=>{const h=intId(req.params.hotelId),id=req.params.roomId?intId(req.params.roomId):null;if(!h|| (req.params.roomId&&!id))throw new HttpError(400,"Invalid hotel or room ID.");const saved=await AdminManagement.saveRoom(h,req.body||{},id);await AdminManagement.audit(req.admin.id,req,id?"update":"create","hotel_room",saved,"Hotel room saved");return{id:saved};},req=>req.params.roomId?200:201);
 export const deleteRoom = managementWrite(async req=>{const h=intId(req.params.hotelId),id=intId(req.params.roomId);if(!h||!id)throw new HttpError(400,"Invalid hotel or room ID.");await AdminManagement.deleteRoom(h,id);await AdminManagement.audit(req.admin.id,req,"deactivate","hotel_room",id,"Hotel room deactivated");return{id};});
 export const bookings = managementGet(req=>AdminManagement.listBookings({search:String(req.query.search||"").slice(0,100),status:String(req.query.status||""),paymentStatus:String(req.query.paymentStatus||""),travelDate:String(req.query.travelDate||"")}));
 export const booking = managementGet(req=>AdminManagement.booking(entityId(req)));
-export const changeBookingStatus = managementWrite(async req=>{const id=entityId(req),status=String(req.body?.status||"");await AdminManagement.updateBookingStatus(id,status);await AdminManagement.audit(req.admin.id,req,"status_change","booking",id,`Booking status changed to ${status}`);return{id,status};});
-export const cancelBooking = managementWrite(async req=>{const id=entityId(req);await AdminManagement.updateBookingStatus(id,"CANCELLED");await AdminManagement.audit(req.admin.id,req,"cancel","booking",id,"Booking cancelled");return{id,status:"CANCELLED"};});
+export const changeBookingStatus = managementWrite(async req=>{const id=entityId(req),status=String(req.body?.status||"");if(status==="CANCELLED")throw new HttpError(400,"Use “Cancel booking” so the fare’s refund rule is applied.");await AdminManagement.updateBookingStatus(id,status);await AdminManagement.audit(req.admin.id,req,"status_change","booking",id,`Booking status changed to ${status}`);return{id,status};});
+export const cancelBooking = managementWrite(async req=>{const id=entityId(req);const result=await adminCancelBooking("flight",id,{reason:req.body?.reason,refund:req.body?.refund||"policy"});await AdminManagement.audit(req.admin.id,req,"cancel","booking",id,`Booking cancelled (${req.body?.refund||"policy"} refund)`);return{id,status:"CANCELLED",refund:result.refund};});
 export const users = managementGet(req=>AdminManagement.users(String(req.query.search||"").slice(0,100)));
 export const user = managementGet(async req=>{const id=entityId(req);const all=await AdminManagement.users("");const found=all.find(x=>Number(x.id)===id);if(!found)throw new HttpError(404,"User not found.");return found;});
 export const updateUser = managementWrite(async req=>{const id=entityId(req);await AdminManagement.updateUser(id,req.body||{});await AdminManagement.audit(req.admin.id,req,"update","user",id,"User profile updated");return{id};});
@@ -71,13 +67,13 @@ export const updateUserStatus = managementWrite(async req=>{const id=entityId(re
 export const updateUserRole = managementWrite(async req=>{const id=entityId(req);await AdminManagement.updateUserRole(id,String(req.body?.role||""),req.admin.id);await AdminManagement.audit(req.admin.id,req,"role_change","user",id,"User role changed");return{id};});
 export const payments = managementGet(()=>AdminManagement.payments());
 export const fares = managementGet(()=>AdminManagement.fares());
-export const createFare = managementWrite(async req=>{const id=await AdminManagement.createFare(req.body||{});await AdminManagement.audit(req.admin.id,req,"create","fare",id,"Unverified fare created");return{id};},()=>201);
-export const updateFare = managementWrite(async req=>{const id=entityId(req);await AdminManagement.updateFare(id,req.body||{});await AdminManagement.audit(req.admin.id,req,"update","fare",id,"Fare updated and marked unverified");return{id};});
+export const createFare = managementWrite(async req=>{const {id,status}=await AdminManagement.createFare(req.body||{});await AdminManagement.audit(req.admin.id,req,"create","fare",id,`Fare created as ${status}`);return{id};},()=>201);
+export const updateFare = managementWrite(async req=>{const id=entityId(req);const status=await AdminManagement.updateFare(id,req.body||{});await AdminManagement.audit(req.admin.id,req,"update","fare",id,`Fare saved as ${status}`);return{id};});
 export const deleteFare = managementWrite(async req=>{const id=entityId(req);await AdminManagement.deleteFare(id);await AdminManagement.audit(req.admin.id,req,"expire","fare",id,"Fare expired");return{id};});
 export const auditLogs = managementGet(()=>AdminManagement.auditLogs());
 export const profile = managementGet(req=>AdminManagement.profile(req.admin.id));
 export const updateProfile = managementWrite(async req=>{await AdminManagement.updateProfile(req.admin.id,req.body||{});await AdminManagement.audit(req.admin.id,req,"update","admin_profile",req.admin.id,"Admin profile updated");return AdminManagement.profile(req.admin.id);});
-export const changePassword = async(req,res,next)=>{try{const current=String(req.body?.currentPassword||""),nextPassword=String(req.body?.newPassword||"");if(nextPassword.length<12||nextPassword.length>200)throw new HttpError(400,"New password must be 12–200 characters.");const user=await User.findByEmail(req.admin.email);if(!user||!(await verifyPassword(current,user.passwordHash)))throw new HttpError(401,"Current password is incorrect.");const pool=(await import("../db.js")).default;await pool.execute("UPDATE users SET password_hash=? WHERE id=?",[await hashPassword(nextPassword),req.admin.id]);await AdminManagement.audit(req.admin.id,req,"password_change","admin_profile",req.admin.id,"Admin password changed");return res.json({success:true,data:{changed:true}});}catch(error){return next(error);}};
+export const changePassword = async(req,res,next)=>{try{const current=String(req.body?.currentPassword||""),nextPassword=String(req.body?.newPassword||"");if(nextPassword.length<12||nextPassword.length>200)throw new HttpError(400,"New password must be 12–200 characters.");const user=await User.findByEmail(req.admin.email);if(!user||!(await verifyPassword(current,user.passwordHash)))throw new HttpError(400,"Current password is incorrect.");await pool.execute("UPDATE users SET password_hash=? WHERE id=?",[await hashPassword(nextPassword),req.admin.id]);await AdminManagement.audit(req.admin.id,req,"password_change","admin_profile",req.admin.id,"Admin password changed");return res.json({success:true,data:{changed:true}});}catch(error){return next(error);}};
 export const logout = async(req,res,next)=>{try{await AdminManagement.audit(req.admin.id,req,"logout","session",req.admin.id,"Admin signed out");return res.json({success:true,data:{loggedOut:true}});}catch(error){return next(error);}};
 
 export async function saveFlight(req, res, next) {
@@ -220,6 +216,10 @@ export async function adminTaxiRoutes(req, res, next) {
         estimated_distance_km AS estimatedDistanceKm,
         max_passengers AS maxPassengers,
         vehicle_type AS vehicleType,
+        pickup_lat AS pickupLat,
+        pickup_lng AS pickupLng,
+        dropoff_lat AS dropoffLat,
+        dropoff_lng AS dropoffLng,
         status
       FROM taxi_routes
       ORDER BY created_at DESC
@@ -240,7 +240,32 @@ export async function adminTaxiRoutes(req, res, next) {
   }
 }
 
+function coordinate(value, limit, label) {
+  if (value === undefined || value === null || value === "") return null;
+  const number = Number(value);
+  if (!Number.isFinite(number) || Math.abs(number) > limit) throw new HttpError(400, `Enter a valid ${label}.`);
+  return number;
+}
+
+function routeCoordinates(body = {}) {
+  const values = [
+    coordinate(body.pickupLat, 90, "pickup latitude"),
+    coordinate(body.pickupLng, 180, "pickup longitude"),
+    coordinate(body.dropoffLat, 90, "drop-off latitude"),
+    coordinate(body.dropoffLng, 180, "drop-off longitude"),
+  ];
+  if ((values[0] === null) !== (values[1] === null) || (values[2] === null) !== (values[3] === null)) {
+    throw new HttpError(400, "Enter both latitude and longitude for each map point, or leave both empty.");
+  }
+  return values;
+}
+
+async function saveRouteCoordinates(id, body) {
+  await pool.execute("UPDATE taxi_routes SET pickup_lat = ?, pickup_lng = ?, dropoff_lat = ?, dropoff_lng = ? WHERE id = ?", [...routeCoordinates(body), id]);
+}
+
 function validateTaxiRouteInput(body = {}) {
+  routeCoordinates(body);
   const pickupLocation = String(body.pickupLocation || "").trim();
   const destination = String(body.destination || "").trim();
   const fare = Number(body.fare);
@@ -286,6 +311,7 @@ export async function createAdminTaxiRoute(req, res, next) {
         estimatedMinutes, estimatedDistanceKm, maxPassengers, vehicleType,
       ],
     );
+    await saveRouteCoordinates(result.insertId, req.body);
 
     res.status(201).json({
       success: true,
@@ -339,6 +365,7 @@ export async function updateAdminTaxiRoute(req, res, next) {
     if (!result.affectedRows) {
       throw new HttpError(404, "Taxi route not found.");
     }
+    await saveRouteCoordinates(id, req.body);
 
     res.json({
       success: true,
@@ -352,6 +379,9 @@ export async function updateAdminTaxiRoute(req, res, next) {
 export async function deleteAdminTaxiRoute(req, res, next) {
   try {
     const id = Number(req.params.id);
+    if (!Number.isSafeInteger(id) || id <= 0) {
+      throw new HttpError(400, "Invalid taxi route ID.");
+    }
 
     const [result] = await pool.execute(
       `
@@ -378,58 +408,29 @@ export async function deleteAdminTaxiRoute(req, res, next) {
 export async function adminTaxiBookings(req, res, next) {
   try {
     const [rows] = await pool.execute(`
-      SELECT
-        tb.id,
-        tb.customer_name AS customerName,
-        tb.customer_phone AS customerPhone,
-        tb.pickup_location AS pickupLocation,
-        tb.destination,
-        tb.pickup_date AS pickupDate,
-        tb.pickup_time AS pickupTime,
-        tb.passengers,
-        tb.fare,
-        tb.currency,
-        tb.booking_reference AS bookingReference,
-        tb.payment_method AS paymentMethod,
-        tb.payment_status AS paymentStatus,
-        tb.driver_name AS driverName,
-        tb.driver_phone AS driverPhone,
-        tb.vehicle_number AS vehicleNumber,
-        tb.status,
-        tb.created_at AS createdAt
-      FROM taxi_bookings tb
+      SELECT tb.id, tb.booking_reference AS bookingReference, tb.ride_type AS rideType, tb.customer_name AS customerName,
+             tb.customer_phone AS customerPhone, tb.pickup_location AS pickupLocation, tb.destination, tb.pickup_date AS pickupDate,
+             TIME_FORMAT(tb.pickup_time, '%H:%i') AS pickupTime, tb.passengers, COALESCE(tb.vehicle_type_name, r.vehicle_type) AS vehicleType,
+             tb.distance_km AS distanceKm, tb.fare, tb.currency, tb.payment_method AS paymentMethod, tb.payment_status AS paymentStatus,
+             tb.driver_name AS driverName, tb.driver_phone AS driverPhone, tb.vehicle_number AS vehicleNumber, tb.status,
+             tb.cancelled_by AS cancelledBy, tb.cancel_reason AS cancelReason, tb.platform_fee AS platformFee,
+             tb.driver_earning AS driverEarning, tb.created_at AS createdAt
+      FROM taxi_bookings tb LEFT JOIN taxi_routes r ON r.id = tb.route_id
       ORDER BY tb.created_at DESC
       LIMIT 500
     `);
-
     res.json({
       success: true,
       data: rows.map((row) => ({
         ...row,
         fare: Number(row.fare),
         passengers: Number(row.passengers),
+        distanceKm: row.distanceKm === null ? null : Number(row.distanceKm),
+        platformFee: row.platformFee === null ? null : Number(row.platformFee),
+        driverEarning: row.driverEarning === null ? null : Number(row.driverEarning),
       })),
     });
   } catch (error) {
     next(error);
   }
-}
-
-export async function updateAdminTaxiBooking(req, res, next) {
-  try {
-    const id = Number(req.params.id);
-    const { status, driverName = null, driverPhone = null, vehicleNumber = null } = req.body || {};
-    const allowed = new Set(["PENDING", "CONFIRMED", "DRIVER_ASSIGNED", "DRIVER_ARRIVING", "ON_TRIP", "COMPLETED", "CANCELLED"]);
-    if (!Number.isSafeInteger(id) || id < 1) throw new HttpError(400, "Invalid taxi booking ID.");
-    if (!allowed.has(status)) throw new HttpError(400, "Invalid taxi booking status.");
-    if (status === "DRIVER_ASSIGNED" && (!String(driverName || "").trim() || !String(driverPhone || "").trim() || !String(vehicleNumber || "").trim())) {
-      throw new HttpError(400, "Driver name, phone and vehicle number are required when assigning a driver.");
-    }
-    const [result] = await pool.execute(
-      `UPDATE taxi_bookings SET status = ?, driver_name = ?, driver_phone = ?, vehicle_number = ? WHERE id = ?`,
-      [status, String(driverName || "").trim() || null, String(driverPhone || "").trim() || null, String(vehicleNumber || "").trim() || null, id],
-    );
-    if (!result.affectedRows) throw new HttpError(404, "Taxi booking not found.");
-    res.json({ success: true, data: { id, status } });
-  } catch (error) { next(error); }
 }

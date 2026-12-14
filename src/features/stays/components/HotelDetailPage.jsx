@@ -1,6 +1,7 @@
 'use client';
 
 import { BedDouble, MapPin, Star, Users } from 'lucide-react';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
 
@@ -8,8 +9,9 @@ import { Container } from '@/components/common/Container';
 import { Field, Input, Select } from '@/components/common/form';
 import { Modal } from '@/components/common/Modal';
 import { RemoteImage } from '@/components/common/RemoteImage';
-import { EmptyState, ErrorState, LoadingState } from '@/components/common/states';
+import { EmptyState, ErrorState, LoadingState, RequestErrorState } from '@/components/common/states';
 import { Button } from '@/components/ui/button';
+import { buttonVariants } from '@/components/ui/button-variants';
 import { useCustomer } from '@/features/account/components/CustomerProvider';
 import { GuestForm } from '@/features/stays/components/GuestForm';
 import { staysService } from '@/features/stays/services/stays';
@@ -45,7 +47,13 @@ function HotelDetailContent({ slug }) {
   if (hotelRequest.error) {
     return (
       <Container className="py-10">
-        <ErrorState message={errorMessage(hotelRequest.error)} onRetry={hotelRequest.error.status === 404 ? undefined : hotelRequest.reload} />
+        <RequestErrorState
+          error={hotelRequest.error}
+          onRetry={hotelRequest.reload}
+          notFoundTitle="This hotel isn’t available"
+          notFoundDescription="It may have been removed or the link is out of date."
+          notFoundAction={<Link href="/stays" className={buttonVariants({ variant: 'default' })}>Browse stays</Link>}
+        />
       </Container>
     );
   }
@@ -56,18 +64,18 @@ function HotelDetailContent({ slug }) {
 
   return (
     <>
-      <section className="bg-[#12326B] pb-10 pt-8 text-white">
+      <section className="bg-[#012438] pb-10 pt-8 text-white">
         <Container>
-          <p className="flex items-center gap-1.5 text-sm font-semibold text-[#BED6E9]">
+          <p className="flex items-center gap-1.5 text-sm font-semibold text-[#C3DCEB]">
             <MapPin className="size-4" aria-hidden="true" />
             {[hotel.address, hotel.city].filter(Boolean).join(', ')}
           </p>
           <h1 className="mt-2 text-3xl font-extrabold tracking-tight sm:text-4xl">{hotel.name}</h1>
-          <p className="mt-2 flex items-center gap-3 text-sm font-semibold text-[#BED6E9]">
+          <p className="mt-2 flex items-center gap-3 text-sm font-semibold text-[#C3DCEB]">
             {hotel.starRating ? <span>{hotel.starRating}-star hotel</span> : null}
             {rating ? (
               <span className="inline-flex items-center gap-1 text-white">
-                <Star className="size-4 fill-[#F47C52] text-[#F47C52]" aria-hidden="true" /> {rating.toFixed(1)} guest rating
+                <Star className="size-4 fill-tz-accent text-tz-accent" aria-hidden="true" /> {rating.toFixed(1)} guest rating
               </span>
             ) : null}
           </p>
@@ -87,7 +95,7 @@ function HotelDetailContent({ slug }) {
                       onClick={() => setPhoto(index)}
                       aria-label={`Show photo ${index + 1}`}
                       aria-current={index === photo}
-                      className={cn('block overflow-hidden rounded-xl ring-2 transition', index === photo ? 'ring-[#F47C52]' : 'ring-transparent opacity-80 hover:opacity-100')}
+                      className={cn('block overflow-hidden rounded-xl ring-2 transition', index === photo ? 'ring-tz-accent' : 'ring-transparent opacity-80 hover:opacity-100')}
                     >
                       <RemoteImage src={image.imageUrl} alt="" className="h-16 w-24" />
                     </button>
@@ -99,17 +107,17 @@ function HotelDetailContent({ slug }) {
 
           {hotel.description ? (
             <section>
-              <h2 className="text-xl font-extrabold text-[#12326B]">About this stay</h2>
-              <p className="mt-3 max-w-2xl whitespace-pre-line leading-relaxed text-[#020522]/80">{hotel.description}</p>
+              <h2 className="text-xl font-extrabold text-[#012438]">About this stay</h2>
+              <p className="mt-3 max-w-2xl whitespace-pre-line leading-relaxed text-[#17202A]/80">{hotel.description}</p>
             </section>
           ) : null}
 
           {hotel.amenities?.length ? (
             <section>
-              <h2 className="text-xl font-extrabold text-[#12326B]">Facilities</h2>
+              <h2 className="text-xl font-extrabold text-[#012438]">Facilities</h2>
               <ul className="mt-3 flex flex-wrap gap-2">
                 {hotel.amenities.map((amenity) => (
-                  <li key={amenity.id} className="rounded-full bg-white px-3.5 py-1.5 text-sm font-semibold text-[#12326B] ring-1 ring-[#BED6E9]">
+                  <li key={amenity.id} className="rounded-full bg-white px-3.5 py-1.5 text-sm font-semibold text-[#012438] ring-1 ring-[#E2E8F0]">
                     {amenity.name}
                   </li>
                 ))}
@@ -119,15 +127,15 @@ function HotelDetailContent({ slug }) {
 
           {hotel.nearbyPlaces?.length ? (
             <section>
-              <h2 className="text-xl font-extrabold text-[#12326B]">Nearby</h2>
-              <ul className="mt-3 divide-y divide-[#BED6E9] rounded-2xl bg-white ring-1 ring-[#BED6E9]">
+              <h2 className="text-xl font-extrabold text-[#012438]">Nearby</h2>
+              <ul className="mt-3 divide-y divide-[#E2E8F0] rounded-2xl bg-white ring-1 ring-[#E2E8F0]">
                 {hotel.nearbyPlaces.map((place) => (
                   <li key={place.id} className="flex items-center justify-between gap-4 px-4 py-3 text-sm">
-                    <span className="font-bold text-[#12326B]">
+                    <span className="font-bold text-[#012438]">
                       {place.name}
-                      {place.category ? <span className="ml-2 font-medium text-[#020522]/55">{place.category}</span> : null}
+                      {place.category ? <span className="ml-2 font-medium text-[#17202A]/55">{place.category}</span> : null}
                     </span>
-                    <span className="shrink-0 text-[#020522]/65">
+                    <span className="shrink-0 text-[#17202A]/65">
                       {place.distanceKm != null ? `${Number(place.distanceKm)} km` : ''}
                       {place.estimatedMinutes != null ? ` · ${place.estimatedMinutes} min` : ''}
                     </span>
@@ -139,8 +147,8 @@ function HotelDetailContent({ slug }) {
         </div>
 
         <aside className="lg:sticky lg:top-24 lg:self-start">
-          <div className="rounded-3xl bg-white p-5 shadow-[0_24px_60px_-34px_rgba(1,36,56,0.6)] ring-1 ring-[#BED6E9] sm:p-6">
-            <h2 className="text-lg font-extrabold text-[#12326B]">Choose your dates</h2>
+          <div className="rounded-3xl bg-white p-5 shadow-[0_24px_60px_-34px_rgba(1,36,56,0.6)] ring-1 ring-[#E2E8F0] sm:p-6">
+            <h2 className="text-lg font-extrabold text-[#012438]">Choose your dates</h2>
             <div className="mt-4 grid grid-cols-2 gap-3">
               <Field label="Check-in">
                 <Input
@@ -178,24 +186,24 @@ function HotelDetailContent({ slug }) {
             {datesValid && availability.loading ? <LoadingState rows={2} /> : null}
             {availability.error ? <ErrorState message={errorMessage(availability.error)} onRetry={availability.reload} /> : null}
             {datesValid && availability.data?.length === 0 ? (
-              <EmptyState icon={BedDouble} title="No rooms free" description="Nothing is available for these dates and guests. Try different dates or fewer guests." />
+              <EmptyState icon={BedDouble} title="No rooms free" description="Nothing is available for these dates and guests. Try different dates, fewer guests or more rooms." />
             ) : null}
             {datesValid
               ? (availability.data || []).map((room) => (
-                  <article key={room.id} className="rounded-3xl bg-white p-5 ring-1 ring-[#BED6E9]">
-                    <h3 className="font-extrabold text-[#12326B]">{room.roomName}</h3>
-                    <p className="mt-0.5 text-sm font-semibold text-[#020522]/60">
+                  <article key={room.id} className="rounded-3xl bg-white p-5 ring-1 ring-[#E2E8F0]">
+                    <h3 className="font-extrabold text-[#012438]">{room.roomName}</h3>
+                    <p className="mt-0.5 text-sm font-semibold text-[#17202A]/60">
                       {room.roomType}
                       {room.bedType ? ` · ${room.bedType}` : ''}
                     </p>
-                    <p className="mt-2 inline-flex items-center gap-1.5 text-sm text-[#020522]/70">
-                      <Users className="size-4 text-[#1F5FBF]" aria-hidden="true" /> Sleeps {room.capacity} · {room.availableRooms} left
+                    <p className="mt-2 inline-flex items-center gap-1.5 text-sm text-[#17202A]/70">
+                      <Users className="size-4 text-[#0193E8]" aria-hidden="true" /> Sleeps {room.capacity} · {room.availableRooms} left
                     </p>
-                    {room.description ? <p className="mt-2 text-sm leading-relaxed text-[#020522]/70">{room.description}</p> : null}
+                    {room.description ? <p className="mt-2 text-sm leading-relaxed text-[#17202A]/70">{room.description}</p> : null}
                     <div className="mt-4 flex items-end justify-between gap-3">
                       <div>
-                        <p className="text-xl font-extrabold text-[#12326B]">{formatMoney(room.totalPrice, room.currency)}</p>
-                        <p className="text-xs font-semibold text-[#020522]/60">
+                        <p className="text-xl font-extrabold text-[#012438]">{formatMoney(room.totalPrice, room.currency)}</p>
+                        <p className="text-xs font-semibold text-[#17202A]/60">
                           {formatMoney(room.pricePerNight, room.currency)} × {pluralize(room.nights, 'night')}
                           {rooms > 1 ? ` × ${rooms} rooms` : ''}
                         </p>

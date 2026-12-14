@@ -1,0 +1,1 @@
+airline_iata,flight_number,from_iata,to_iata,departure_time,arrival_time,arrival_day_offset,valid_from,valid_until,operating_days,aircraft,status,data_source,source_url,checked_on

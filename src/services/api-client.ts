@@ -42,6 +42,7 @@ async function request<T = ApiEnvelope>(
   { method = 'GET', body, headers, query, signal }: RequestOptions = {},
 ): Promise<T> {
   const url = withQuery(`/api/${path.replace(/^\/+/, '')}`, query);
+  const isForm = typeof FormData !== 'undefined' && body instanceof FormData;
   let response: Response;
 
   try {
@@ -49,11 +50,12 @@ async function request<T = ApiEnvelope>(
       method,
       credentials: 'same-origin',
       signal,
+      // FormData sets its own multipart Content-Type (with the boundary).
       headers: {
-        ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        ...(body !== undefined && !isForm ? { 'Content-Type': 'application/json' } : {}),
         ...headers,
       },
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
     });
   } catch (error) {
     if (error instanceof Error && error.name === 'AbortError') throw error;

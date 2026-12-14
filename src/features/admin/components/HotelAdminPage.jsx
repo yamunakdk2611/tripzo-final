@@ -19,15 +19,15 @@ export default function HotelAdminPage({ hotelId }) {
   return (
     <div className="space-y-10">
       <div>
-        <Link href="/admin/hotels" className="inline-flex items-center gap-1.5 text-sm font-bold text-[#1F5FBF] hover:underline">
+        <Link href="/admin/hotels" className="-my-2 inline-flex items-center gap-1.5 py-2 text-sm font-bold text-[#0193E8] hover:underline">
           <ArrowLeft className="size-4" aria-hidden="true" /> All hotels
         </Link>
         {hotel.loading ? <LoadingState rows={1} className="mt-4" /> : null}
         {hotel.error ? <ErrorState className="mt-4" message={errorMessage(hotel.error)} onRetry={hotel.reload} /> : null}
         {hotel.data ? (
           <>
-            <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-[#12326B]">{hotel.data.name}</h1>
-            <p className="mt-1 text-sm text-[#020522]/65">{hotel.data.city}</p>
+            <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-[#012438]">{hotel.data.name}</h1>
+            <p className="mt-1 text-sm text-[#17202A]/65">{hotel.data.city}</p>
           </>
         ) : null}
       </div>

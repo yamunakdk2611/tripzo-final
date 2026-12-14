@@ -14,13 +14,15 @@ import { formatDate, formatMoney, pluralize } from '@/lib/format';
 import { errorMessage } from '@/services/api';
 
 const schema = z.object({
-  guestName: z.string().trim().min(2, 'Enter the guest name'),
+  guestName: z.string().trim().min(2, 'Enter the guest name').max(180, 'Use 180 characters or fewer'),
   guestEmail: z.string().trim().email('Enter a valid email'),
   guestPhone: z.string().trim().regex(/^\+?[0-9 ()-]{7,20}$/, 'Enter a valid phone number'),
 });
 
 export function GuestForm({ hotel, room, stay, customer, onReserved }) {
   const [submitError, setSubmitError] = useState('');
+  // Stays true after success so the button can't create a second booking while the page changes.
+  const [booked, setBooked] = useState(false);
   const {
     register,
     handleSubmit,
@@ -44,6 +46,7 @@ export function GuestForm({ hotel, room, stay, customer, onReserved }) {
         paymentMethod: 'cash',
       });
       toast.success('Reservation confirmed. Pay at the hotel.');
+      setBooked(true);
       onReserved(reservation.bookingReference);
     } catch (error) {
       const message = errorMessage(error);
@@ -54,15 +57,15 @@ export function GuestForm({ hotel, room, stay, customer, onReserved }) {
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-5">
-      <div className="rounded-2xl bg-[#EEF4F9] p-4 text-sm">
-        <p className="font-extrabold text-[#12326B]">
+      <div className="rounded-2xl bg-[#E8F4FD] p-4 text-sm">
+        <p className="font-extrabold text-[#012438]">
           {hotel.name} · {room.roomName}
         </p>
-        <p className="mt-1 text-[#020522]/70">
+        <p className="mt-1 text-[#17202A]/70">
           {formatDate(stay.checkIn)} → {formatDate(stay.checkOut)} · {pluralize(room.nights, 'night')} ·{' '}
           {pluralize(stay.rooms, 'room')} · {pluralize(stay.guests, 'guest')}
         </p>
-        <p className="mt-2 text-base font-extrabold text-[#12326B]">{formatMoney(room.totalPrice, room.currency)}</p>
+        <p className="mt-2 text-base font-extrabold text-[#012438]">{formatMoney(room.totalPrice, room.currency)}</p>
       </div>
 
       <Field label="Guest name" error={errors.guestName?.message}>
@@ -83,7 +86,7 @@ export function GuestForm({ hotel, room, stay, customer, onReserved }) {
       </Notice>
       {submitError ? <Notice tone="danger">{submitError}</Notice> : null}
 
-      <Button type="submit" variant="accent" size="lg" className="w-full" loading={isSubmitting}>
+      <Button type="submit" variant="accent" size="lg" className="w-full" loading={isSubmitting || booked}>
         Reserve room
       </Button>
     </form>

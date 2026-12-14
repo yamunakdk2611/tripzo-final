@@ -5,6 +5,14 @@ export function todayInNepal() {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kathmandu' }).format(new Date());
 }
 
+/** True for a real calendar date written as YYYY-MM-DD (rejects 2026-02-31). */
+export function isIsoDate(value) {
+  const text = String(value ?? '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return false;
+  const date = new Date(`${text}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === text;
+}
+
 export function addDays(isoDate, days) {
   const [y, m, d] = isoDate.split('-').map(Number);
   const date = new Date(Date.UTC(y, m - 1, d + days));
@@ -18,6 +26,8 @@ export function formatMoney(amount, currency = 'NPR') {
     return new Intl.NumberFormat('en-IN', {
       style: 'currency',
       currency: currency || 'NPR',
+      // "USD 300", not "$300": a bare symbol is ambiguous next to NPR prices.
+      currencyDisplay: 'code',
       maximumFractionDigits: value % 1 === 0 ? 0 : 2,
     }).format(value);
   } catch {
@@ -78,6 +88,20 @@ export function toDateTimeLocal(value) {
 
 export function pluralize(count, singular, plural = `${singular}s`) {
   return `${count} ${count === 1 ? singular : plural}`;
+}
+
+/** Nepal wall-clock date and time, optionally shifted by some minutes, as "YYYY-MM-DD HH:MM:SS". */
+export function nepalDateTime(offsetMinutes = 0) {
+  const moment = new Date(Date.now() + offsetMinutes * 60000);
+  const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kathmandu' }).format(moment);
+  const time = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Kathmandu',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  }).format(moment);
+  return `${date} ${time}`;
 }
 
 /** Current wall-clock time in Nepal as HH:MM. */

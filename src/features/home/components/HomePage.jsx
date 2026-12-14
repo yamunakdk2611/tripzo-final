@@ -1,95 +1,145 @@
-import { ArrowRight, BedDouble, Bus, Car, Plane, Route } from 'lucide-react';
+import {
+  ArrowRight,
+  CreditCard,
+  Database,
+  ExternalLink,
+  RefreshCw,
+  Search,
+  ShieldCheck,
+  Ticket,
+  UserRound,
+} from 'lucide-react';
 import Image from 'next/image';
-import Link from 'next/link';
 
 import { Container } from '@/components/common/Container';
+import { HowItWorks } from '@/components/common/HowItWorks';
+import { PhotoCredit } from '@/components/common/PhotoCredit';
+import { Testimonials } from '@/features/content/components/Testimonials';
+import { FeaturedDestinations } from '@/features/home/components/FeaturedDestinations';
+import { FeaturedHotels } from '@/features/home/components/FeaturedHotels';
 import { HomeSearch } from '@/features/home/components/HomeSearch';
+import { HomeSection } from '@/features/home/components/HomeSection';
+import { PopularRoutes } from '@/features/home/components/PopularRoutes';
+import { TripServices } from '@/features/home/components/TripServices';
+import { PHOTOS } from '@/lib/photo-credits';
+
+const REASONS = [
+  { icon: Database, title: 'Real listings only', text: 'Schedules, fares, rooms and seats come from our database. When there are none, we say so.' },
+  { icon: RefreshCw, title: 'Checked when you book', text: 'Prices and availability are checked again on our server the moment you book.' },
+  { icon: ShieldCheck, title: 'Verified payments', text: 'A booking is marked paid only after eSewa or Khalti confirms it to our server.' },
+  { icon: UserRound, title: 'One account', text: 'Flights, buses, taxis and stays sit together under My bookings.' },
+];
 
 const STEPS = [
-  { title: 'Search', text: 'Pick airports and a date, a city and your stay dates, or a taxi route.' },
-  { title: 'Choose', text: 'Compare real schedules, room rates and fixed taxi fares.' },
-  { title: 'Add details', text: 'Enter passenger or guest details. The server re-checks every price.' },
-  { title: 'Confirm', text: 'Keep your reference. Flights use a demo payment; hotels and taxis are paid in cash.' },
+  { icon: Search, title: 'Search', text: 'Choose a service, your route or city, and your dates.' },
+  { icon: Ticket, title: 'Choose', text: 'Pick a flight, a bus seat, a taxi route or a hotel room.' },
+  { icon: CreditCard, title: 'Pay or reserve', text: 'Pay online in test mode, or reserve and pay in cash where shown.' },
+  { icon: ArrowRight, title: 'Travel', text: 'Keep your booking reference and ticket, and find them anytime in your account.' },
 ];
+
+const OFFICIAL_LINKS = [
+  { href: 'https://ntb.gov.np/', title: 'Nepal Tourism Board', text: 'Nepal’s national tourism organisation.' },
+  { href: 'https://caanepal.gov.np/', title: 'Civil Aviation Authority of Nepal', text: 'Airports and civil aviation in Nepal.' },
+  { href: 'https://immigration.gov.np/', title: 'Department of Immigration', text: 'Visas and entry rules for visitors.' },
+];
+
+function Hero() {
+  return (
+    <section className="relative isolate overflow-hidden bg-[#012438] text-white">
+      <Image src={PHOTOS.homeHero.src} alt={PHOTOS.homeHero.alt} fill priority sizes="100vw" className="-z-20 object-cover object-[center_35%]" />
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 -z-10 bg-[linear-gradient(180deg,rgba(1,36,56,0.55)_0%,rgba(1,36,56,0.35)_40%,rgba(1,36,56,0.85)_100%)] sm:bg-[linear-gradient(100deg,rgba(1,36,56,0.9)_0%,rgba(1,36,56,0.6)_50%,rgba(1,36,56,0.2)_100%)]"
+      />
+      <Container className="pb-40 pt-16 sm:pb-44 sm:pt-24 lg:pb-52 lg:pt-28">
+        <p className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1.5 text-[11px] font-extrabold uppercase tracking-[0.14em] text-white backdrop-blur-sm">
+          Travel across Nepal
+        </p>
+        <h1 className="mt-5 max-w-3xl text-balance text-4xl font-extrabold leading-[1.05] tracking-tight sm:text-5xl lg:text-6xl">
+          Discover Nepal, one booking at a time
+        </h1>
+        <p className="mt-5 max-w-xl text-base leading-relaxed text-white/85 sm:text-lg">
+          Search domestic flights, bus and jeep seats, airport taxis and hotel rooms listed on Tripzo, and keep every booking in one account.
+        </p>
+        <p className="mt-6 max-w-xl text-xs font-semibold text-white/70">
+          Online payments run in the eSewa and Khalti test environments, so no real money moves.
+        </p>
+      </Container>
+      <PhotoCredit credit={PHOTOS.homeHero.credit} sourceUrl={PHOTOS.homeHero.sourceUrl} className="absolute right-4 top-3 text-white/70" />
+    </section>
+  );
+}
 
 export default function HomePage() {
   return (
     <>
-      <section className="relative isolate overflow-hidden bg-[#020522] text-white">
-        <Image src="/images/hero.jpg" alt="" fill priority sizes="100vw" className="-z-20 object-cover object-[65%_25%]" />
-        <div aria-hidden="true" className="absolute inset-0 -z-10 bg-[linear-gradient(90deg,rgba(2,5,34,0.9)_0%,rgba(2,5,34,0.6)_50%,rgba(2,5,34,0.15)_100%)]" />
-        <Container className="pb-44 pt-20 sm:pt-28 lg:pb-52">
-          <h1 className="max-w-3xl text-5xl font-extrabold leading-[1.02] tracking-tight sm:text-7xl">Fly, stay and ride across Nepal.</h1>
-          <p className="mt-6 max-w-xl text-lg leading-relaxed text-[#BED6E9]">
-            Search flight schedules between Nepal’s airports, reserve hotel rooms by the night and book an airport taxi — all in one
-            place.
-          </p>
-        </Container>
-      </section>
+      <Hero />
 
-      <Container className="relative z-10 -mt-32">
+      <Container id="book" className="relative z-10 -mt-28 scroll-mt-24 sm:-mt-32">
         <HomeSearch />
       </Container>
 
-      <Container className="py-20">
-        <h2 className="max-w-xl text-3xl font-extrabold tracking-tight text-[#12326B] sm:text-4xl">Everything for the journey, in one booking flow</h2>
-        <div className="mt-10 grid gap-5 lg:grid-cols-[1.4fr_1fr]">
-          <Link href="/flights" className="group relative flex min-h-72 flex-col justify-between overflow-hidden rounded-3xl bg-[#12326B] p-8 text-white lg:row-span-2">
-            <div>
-              <Plane className="size-8 text-[#F47C52]" aria-hidden="true" />
-              <h3 className="mt-5 text-2xl font-extrabold">Flights between Nepal’s airports</h3>
-              <p className="mt-3 max-w-md leading-relaxed text-[#BED6E9]">
-                Search schedules and fares already stored in Tripzo’s database.
-              </p>
-            </div>
-            <span className="mt-8 inline-flex items-center gap-2 font-bold">
-              Search flights <ArrowRight className="size-4 transition group-hover:translate-x-1" aria-hidden="true" />
-            </span>
-          </Link>
-          <Link href="/stays" className="group rounded-3xl bg-white p-7 ring-1 ring-[#BED6E9] transition hover:ring-[#1F5FBF]">
-            <BedDouble className="size-7 text-[#1F5FBF]" aria-hidden="true" />
-            <h3 className="mt-4 text-xl font-extrabold text-[#12326B]">Stays</h3>
-            <p className="mt-2 leading-relaxed text-[#020522]/70">Rooms with live availability for your dates. Reserve now, pay at the hotel.</p>
-          </Link>
-          <Link href="/taxi" className="group rounded-3xl bg-white p-7 ring-1 ring-[#BED6E9] transition hover:ring-[#1F5FBF]">
-            <Car className="size-7 text-[#1F5FBF]" aria-hidden="true" />
-            <h3 className="mt-4 text-xl font-extrabold text-[#12326B]">Airport taxi</h3>
-            <p className="mt-2 leading-relaxed text-[#020522]/70">Fixed fares on set routes, with the driver’s details shown once assigned.</p>
-          </Link>
-        </div>
+      <HomeSection
+        id="services-title"
+        eyebrow="Book with Tripzo"
+        title="Everything for the trip"
+        description="Four ways to get around and somewhere to stay, all under one account."
+      >
+        <TripServices />
+      </HomeSection>
+
+      <FeaturedDestinations />
+      <PopularRoutes />
+      <FeaturedHotels />
+
+      <HomeSection id="why-title" eyebrow="Why Tripzo" title="Booking you can check">
+        <ul className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          {REASONS.map(({ icon: Icon, title, text }) => (
+            <li key={title} className="rounded-3xl bg-white p-5 ring-1 ring-[#E2E8F0]">
+              <span className="flex size-11 items-center justify-center rounded-full bg-tz-accent/12 text-tz-accent-strong">
+                <Icon className="size-5" aria-hidden="true" />
+              </span>
+              <h3 className="mt-4 text-base font-extrabold text-[#012438]">{title}</h3>
+              <p className="mt-1.5 text-sm leading-relaxed text-[#17202A]/65">{text}</p>
+            </li>
+          ))}
+        </ul>
+      </HomeSection>
+
+      <Container>
+        <HowItWorks title="How booking works" description="The same four steps for every service." steps={STEPS} className="pb-0 sm:pb-0" />
       </Container>
 
-      <section className="bg-[#EEF4F9] py-20">
-        <Container>
-          <h2 className="text-3xl font-extrabold tracking-tight text-[#12326B]">How booking works</h2>
-          <ol className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-            {STEPS.map((step, index) => (
-              <li key={step.title} className="rounded-3xl bg-white p-6 ring-1 ring-[#BED6E9]">
-                <span className="flex size-9 items-center justify-center rounded-full bg-[#12326B] text-sm font-extrabold text-white">{index + 1}</span>
-                <h3 className="mt-4 text-lg font-extrabold text-[#12326B]">{step.title}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-[#020522]/70">{step.text}</p>
-              </li>
-            ))}
-          </ol>
-        </Container>
-      </section>
-
-      <Container className="py-20">
-        <h2 className="text-2xl font-extrabold tracking-tight text-[#12326B]">On the way</h2>
-        <div className="mt-6 grid gap-5 sm:grid-cols-2">
-          {[
-            { href: '/buses', icon: Bus, title: 'Bus tickets', text: 'Waiting on bus operator inventory.' },
-            { href: '/planner', icon: Route, title: 'Trip planner', text: 'Waiting on an itinerary provider.' },
-          ].map(({ href, icon: Icon, title, text }) => (
-            <Link key={href} href={href} className="flex items-center gap-4 rounded-3xl border border-dashed border-[#BED6E9] bg-white/60 p-6 transition hover:bg-white">
-              <Icon className="size-7 text-[#1F5FBF]" aria-hidden="true" />
-              <span>
-                <span className="block font-extrabold text-[#12326B]">{title}</span>
-                <span className="block text-sm text-[#020522]/65">{text}</span>
-              </span>
-            </Link>
+      <HomeSection
+        id="info-title"
+        eyebrow="Before you go"
+        title="Official travel information"
+        description="Check visas, permits and flight notices with official sources. Tripzo isn’t affiliated with these organisations."
+      >
+        <ul className="mt-8 grid gap-4 md:grid-cols-3">
+          {OFFICIAL_LINKS.map((link) => (
+            <li key={link.href}>
+              <a
+                href={link.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="group flex h-full items-start justify-between gap-3 rounded-2xl bg-white p-5 ring-1 ring-[#E2E8F0] transition hover:ring-[#0193E8]"
+              >
+                <span>
+                  <span className="block font-extrabold text-[#012438] group-hover:underline">{link.title}</span>
+                  <span className="mt-1 block text-sm text-[#17202A]/65">{link.text}</span>
+                  <span className="mt-2 block text-xs font-semibold text-[#0193E8]">{new URL(link.href).hostname}</span>
+                </span>
+                <ExternalLink className="mt-0.5 size-4 shrink-0 text-[#0193E8]" aria-hidden="true" />
+                <span className="sr-only">(opens in a new tab)</span>
+              </a>
+            </li>
           ))}
-        </div>
+        </ul>
+      </HomeSection>
+
+      <Container className="pb-16 sm:pb-20">
+        <Testimonials hideWhenEmpty title="What travellers say" description="Reviews from people who booked with Tripzo." />
       </Container>
     </>
   );

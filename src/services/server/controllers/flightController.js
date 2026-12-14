@@ -1,54 +1,67 @@
-import Flight from "../models/Flight.js";
+import Flight, { CABIN_CLASSES } from "../models/Flight.js";
+import Settings from "../models/Settings.js";
+import HttpError from "../utils/HttpError.js";
+import { isIsoDate, todayInNepal } from "../../../lib/format.js";
 
+function routeQuery(query) {
+  const from = String(query.from || "").trim().toUpperCase();
+  const to = String(query.to || "").trim().toUpperCase();
+  const date = String(query.date || "").trim();
+  if (!/^[A-Z]{3}$/.test(from) || !/^[A-Z]{3}$/.test(to)) throw new HttpError(400, "Valid departure and destination airport codes are required.");
+  if (from === to) throw new HttpError(400, "Departure and destination must be different.");
+  if (!isIsoDate(date)) throw new HttpError(400, "A valid departure date is required (YYYY-MM-DD).");
+  if (date < todayInNepal()) throw new HttpError(400, "Departure date must be today or in the future.");
+  return { from, to, date };
+}
+
+function cabin(value) {
+  if (value === undefined || value === "" || value === "any") return null;
+  if (!CABIN_CLASSES.includes(value)) throw new HttpError(400, "Choose a valid cabin class.");
+  return value;
+}
+
+/** Every flight scheduled on the route and date, each with the fares Tripzo has for it (bookable or not). */
 export async function searchFlights(req, res, next) {
   try {
-    const from = String(req.query.from || "")
-      .trim()
-      .toUpperCase();
-    const to = String(req.query.to || "")
-      .trim()
-      .toUpperCase();
-    const date = String(req.query.date || "").trim();
+    const flights = await Flight.search({ ...routeQuery(req.query), cabinClass: cabin(req.query.cabinClass) });
+    res.json({ success: true, count: flights.length, data: flights });
+  } catch (error) {
+    next(error);
+  }
+}
 
-    if (!/^[A-Z]{3}$/.test(from) || !/^[A-Z]{3}$/.test(to)) {
-      return res.status(400).json({
-        success: false,
-        message: "Valid departure and destination airport codes are required.",
-      });
+function legQuery(prefix, query) {
+  const flightId = String(query[`${prefix}FlightId`] || "");
+  const fareId = String(query[`${prefix}FareId`] || "");
+  const date = String(query[`${prefix}Date`] || "");
+  if (!/^\d{1,20}$/.test(flightId) || !/^\d{1,20}$/.test(fareId) || !isIsoDate(date) || date < todayInNepal()) return null;
+  return { flightId, fareId, date };
+}
+
+/** Everything the checkout needs for the chosen flight(s): current fare, seat map, extras and fee rates. */
+export async function flightCheckout(req, res, next) {
+  try {
+    const outboundQuery = legQuery("out", req.query);
+    if (!outboundQuery) throw new HttpError(400, "Choose a flight to book.");
+    const returnQuery = req.query.retFlightId ? legQuery("ret", req.query) : null;
+    if (req.query.retFlightId && !returnQuery) throw new HttpError(400, "The return flight details are invalid.");
+
+    const [outbound, inbound, addons, pricing] = await Promise.all([
+      Flight.offer(outboundQuery),
+      returnQuery ? Flight.offer(returnQuery) : null,
+      Flight.addons(),
+      Settings.servicePricing("flight"),
+    ]);
+    if (!outbound) throw new HttpError(404, "This flight or its fare is no longer available for the chosen date.");
+    if (returnQuery && !inbound) throw new HttpError(404, "The return flight or its fare is no longer available.");
+    for (const leg of [outbound, inbound].filter(Boolean)) {
+      if (!leg.fare.bookable) throw new HttpError(409, `The ${leg.flightNumber} fare is an unverified estimate and can’t be booked.`);
     }
+    if (inbound && inbound.cabinClass !== outbound.cabinClass) throw new HttpError(400, "Choose both fares in the same cabin.");
 
-    if (from === to) {
-      return res.status(400).json({
-        success: false,
-        message: "Departure and destination must be different.",
-      });
-    }
-
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-      return res.status(400).json({
-        success: false,
-        message: "A valid departure date is required (YYYY-MM-DD).",
-      });
-    }
-
-    const parsedDate = new Date(`${date}T00:00:00Z`);
-
-    if (
-      Number.isNaN(parsedDate.getTime()) ||
-      parsedDate.toISOString().slice(0, 10) !== date
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid calendar date.",
-      });
-    }
-
-    const flights = await Flight.search({ from, to, date });
-
-    return res.status(200).json({
+    res.json({
       success: true,
-      count: flights.length,
-      data: flights,
+      data: { outbound, inbound, addons: addons.filter((addon) => addon.currency === outbound.currency), pricing },
     });
   } catch (error) {
     next(error);

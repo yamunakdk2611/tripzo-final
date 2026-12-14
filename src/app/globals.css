@@ -2,6 +2,35 @@
 
 @theme inline {
   --font-sans: var(--font-manrope), ui-sans-serif, system-ui, sans-serif;
+  --color-tz-accent: var(--tz-accent);
+  --color-tz-accent-strong: var(--tz-accent-strong);
+}
+
+/* Each section of the site has its own subtle accent; Travel Blue is the default and the colour of every CTA.
+   `-strong` is the darker shade used when the accent colours text, so small text keeps enough contrast. */
+:root {
+  --tz-accent: #0193e8;
+  --tz-accent-strong: #0274b8;
+}
+
+[data-accent='flights'] {
+  --tz-accent: #f97316;
+  --tz-accent-strong: #c2410c;
+}
+
+[data-accent='hotels'] {
+  --tz-accent: #d97724;
+  --tz-accent-strong: #a4561a;
+}
+
+[data-accent='taxi'] {
+  --tz-accent: #f59e0b;
+  --tz-accent-strong: #b45309;
+}
+
+[data-accent='buses'] {
+  --tz-accent: #0d9488;
+  --tz-accent-strong: #0f766e;
 }
 
 @layer base {
@@ -24,14 +53,46 @@
   }
 
   :focus-visible {
-    outline: 2px solid #07527e;
+    outline: 2px solid #0193E8;
     outline-offset: 3px;
   }
 
   ::selection {
-    background: #bed6e9;
-    color: #12326B;
+    background: #cce9fb;
+    color: #012438;
   }
+}
+
+/* The public site uses a type scale one step smaller than Tailwind's default (admin keeps the default).
+   Each size takes the next smaller size and its line height; xs and sm shrink by 1px so small text stays readable. */
+.site-type {
+  --text-xs: 0.6875rem;
+  --text-xs--line-height: calc(1 / 0.6875);
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: calc(1.25 / 0.8125);
+  --text-base: 0.875rem;
+  --text-base--line-height: calc(1.25 / 0.875);
+  --text-lg: 1rem;
+  --text-lg--line-height: 1.5;
+  --text-xl: 1.125rem;
+  --text-xl--line-height: calc(1.75 / 1.125);
+  --text-2xl: 1.25rem;
+  --text-2xl--line-height: calc(1.75 / 1.25);
+  --text-3xl: 1.5rem;
+  --text-3xl--line-height: calc(2 / 1.5);
+  --text-4xl: 1.875rem;
+  --text-4xl--line-height: calc(2.25 / 1.875);
+  --text-5xl: 2.25rem;
+  --text-5xl--line-height: calc(2.5 / 2.25);
+  --text-6xl: 3rem;
+  --text-6xl--line-height: 1;
+  --text-7xl: 3.75rem;
+  --text-7xl--line-height: 1;
+  --tz-input-text: 14px;
+  --tz-label-text: 12px;
+  --tz-button-sm-text: 12px;
+  font-size: var(--text-base);
+  line-height: var(--text-base--line-height);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -45,8 +106,17 @@
   }
 }
 
+@page {
+  margin: 12mm;
+}
+
 @media print {
   .no-print {
     display: none !important;
+  }
+
+  html,
+  body {
+    background: #fff !important;
   }
 }

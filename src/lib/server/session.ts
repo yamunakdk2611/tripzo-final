@@ -26,10 +26,17 @@ export function sessionCookieOptions(maxAge = SESSION_SECONDS): CookieOptions {
   };
 }
 
+export interface AdminIdentity {
+  id: number;
+  email: string;
+  fullName: string;
+  role: string;
+}
+
 export type AdminSession =
   | { status: 'anonymous' }
-  | { status: 'unreachable' }
-  | { status: 'ok'; admin: unknown };
+  | { status: 'unavailable'; reason: 'auth-config' | 'database' }
+  | { status: 'ok'; admin: AdminIdentity };
 
 export async function getAdminSession(): Promise<AdminSession> {
   const token = (await cookies()).get(ADMIN_COOKIE)?.value;
@@ -39,14 +46,13 @@ export async function getAdminSession(): Promise<AdminSession> {
     const admin = await getAdminFromToken(token);
     return { status: 'ok', admin };
   } catch (error) {
-    if (
-      typeof error === 'object' &&
-      error !== null &&
-      'status' in error &&
-      error.status === 401
-    ) {
-      return { status: 'anonymous' };
-    }
-    return { status: 'unreachable' };
+    const status =
+      typeof error === 'object' && error !== null && 'status' in error ? error.status : null;
+    if (status === 401) return { status: 'anonymous' };
+    if (status === 503) return { status: 'unavailable', reason: 'auth-config' };
+    console.error('Admin session check failed', {
+      code: typeof error === 'object' && error !== null && 'code' in error ? error.code : 'Error',
+    });
+    return { status: 'unavailable', reason: 'database' };
   }
 }

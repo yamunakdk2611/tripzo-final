@@ -32,6 +32,4 @@ export const staysService = {
     ).data,
   reservation: async (reference: string): Promise<HotelReservation> =>
     (await api.get<ApiData<HotelReservation>>(endpoints.hotels.reservation(reference))).data,
-  cancel: async (reference: string): Promise<HotelReservation> =>
-    (await api.put<ApiData<HotelReservation>>(endpoints.hotels.cancelReservation(reference))).data,
 };

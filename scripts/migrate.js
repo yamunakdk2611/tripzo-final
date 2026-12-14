@@ -1,4 +1,23 @@
+import { readFile } from "node:fs/promises";
 import pool from "./db.js";
+
+const CORE_SCHEMA = new URL("../migrations/003_core_schema.sql", import.meta.url);
+const SITE_CONTENT = new URL("../migrations/004_site_content.sql", import.meta.url);
+const BOOKING_PLATFORM = new URL("../migrations/005_booking_platform.sql", import.meta.url);
+const BUS_DETAILS = new URL("../migrations/006_bus_details.sql", import.meta.url);
+const DESTINATIONS = new URL("../migrations/007_destinations.sql", import.meta.url);
+const TRIP_PLANS = new URL("../migrations/009_trip_plans.sql", import.meta.url);
+const OPERATIONS = new URL("../migrations/010_operations.sql", import.meta.url);
+
+// Tables created by an older, incompatible Tripzo schema, keyed by a column the app requires.
+const LEGACY_LAYOUT_CHECKS = [
+  ["users", "full_name"],
+  ["hotels", "city"],
+  ["hotel_rooms", "room_name"],
+  ["hotel_reservations", "guest_name"],
+  ["taxi_routes", "pickup_location"],
+  ["taxi_bookings", "route_id"],
+];
 
 async function columnExists(tableName, columnName) {
   const [rows] = await pool.execute(
@@ -86,11 +105,294 @@ async function populateExistingSlugs(tableName, labelColumn, modelName) {
   }
 }
 
+/** Renames empty tables that use an older layout to legacy_<name> so the current schema can be created. */
+async function archiveLegacyTables() {
+  const legacy = [];
+  for (const [table, requiredColumn] of LEGACY_LAYOUT_CHECKS) {
+    if ((await tableExists(table)) && !(await columnExists(table, requiredColumn))) legacy.push(table);
+  }
+  if (!legacy.length) return;
+
+  for (const table of legacy) {
+    const [[{ total }]] = await pool.query(`SELECT COUNT(*) AS total FROM \`${table}\``);
+    if (Number(total) > 0) {
+      throw new Error(`Table ${table} uses an older layout and holds ${total} rows. Back it up and convert it manually; nothing was changed.`);
+    }
+    if (await tableExists(`legacy_${table}`)) {
+      throw new Error(`Both ${table} (older layout) and legacy_${table} exist. Resolve this manually; nothing was changed.`);
+    }
+  }
+
+  // Foreign key names are unique per database, and the current schema reuses some of them.
+  for (const table of legacy) {
+    const [foreignKeys] = await pool.execute(
+      `SELECT constraint_name AS name FROM information_schema.table_constraints
+       WHERE constraint_schema = DATABASE() AND table_name = ? AND constraint_type = 'FOREIGN KEY'`,
+      [table],
+    );
+    for (const { name } of foreignKeys) {
+      await pool.query(`ALTER TABLE \`${table}\` DROP FOREIGN KEY \`${name}\``);
+    }
+  }
+  await pool.query(`RENAME TABLE ${legacy.map((table) => `\`${table}\` TO \`legacy_${table}\``).join(", ")}`);
+  console.log(`Archived empty tables with an older layout: ${legacy.map((table) => `legacy_${table}`).join(", ")}`);
+}
+
+async function runSqlFile(file) {
+  const sql = (await readFile(file, "utf8"))
+    .split("\n")
+    .filter((line) => !line.trim().startsWith("--"))
+    .join("\n");
+  for (const statement of sql.split(/;\s*(?:\n|$)/).map((part) => part.trim()).filter(Boolean)) {
+    await pool.query(statement);
+  }
+}
+
+async function extendEnum(table, column, requiredValue, definition) {
+  const [rows] = await pool.execute(
+    `SELECT column_type AS type FROM information_schema.columns
+     WHERE table_schema = DATABASE() AND table_name = ? AND column_name = ?`,
+    [table, column],
+  );
+  if (rows.length && !rows[0].type.includes(`'${requiredValue}'`)) {
+    await pool.query(`ALTER TABLE \`${table}\` MODIFY \`${column}\` ${definition}`);
+    console.log(`Extended ${table}.${column}`);
+  }
+}
+
+/** 005: new nullable/defaulted columns on existing tables. Existing rows keep their values. */
+async function addBookingPlatformColumns() {
+  await addColumn("flight_schedules", "aircraft", "VARCHAR(80) NULL");
+  await addColumn("flight_schedules", "baggage_kg", "SMALLINT UNSIGNED NULL");
+  await addColumn("flight_schedules", "cabin_baggage_kg", "SMALLINT UNSIGNED NULL");
+  await addColumn("flight_schedules", "seat_capacity", "SMALLINT UNSIGNED NULL");
+  await addColumn("flight_schedules", "seat_rows", "TINYINT UNSIGNED NULL");
+  await addColumn("flight_schedules", "seat_columns", "VARCHAR(12) NULL");
+  await addColumn("fares", "cabin_class", "ENUM('economy','premium_economy','business','first') NOT NULL DEFAULT 'economy'");
+  await addColumn("fares", "refundable", "TINYINT(1) NOT NULL DEFAULT 0");
+
+  await addColumn("bookings", "user_id", "BIGINT UNSIGNED NULL");
+  await addColumn("bookings", "trip_type", "ENUM('one_way','round_trip') NOT NULL DEFAULT 'one_way'");
+  await addColumn("bookings", "cabin_class", "VARCHAR(20) NOT NULL DEFAULT 'economy'");
+  await addColumn("bookings", "return_schedule_id", "BIGINT UNSIGNED NULL");
+  await addColumn("bookings", "return_fare_id", "BIGINT UNSIGNED NULL");
+  await addColumn("bookings", "return_date", "DATE NULL");
+  await addColumn("bookings", "contact_email", "VARCHAR(254) NULL");
+  await addColumn("bookings", "contact_phone", "VARCHAR(30) NULL");
+  await addColumn("bookings", "base_amount", "DECIMAL(12,2) NULL");
+  await addColumn("bookings", "addons_amount", "DECIMAL(12,2) NOT NULL DEFAULT 0");
+  await addColumn("bookings", "discount_amount", "DECIMAL(12,2) NOT NULL DEFAULT 0");
+  await addColumn("bookings", "tax_amount", "DECIMAL(12,2) NOT NULL DEFAULT 0");
+  await addColumn("bookings", "service_fee", "DECIMAL(12,2) NOT NULL DEFAULT 0");
+  if (!(await indexExists("bookings", "idx_bookings_user"))) await pool.query("ALTER TABLE bookings ADD KEY idx_bookings_user (user_id, created_at)");
+  if (!(await constraintExists("bookings", "fk_bookings_user"))) await pool.query("ALTER TABLE bookings ADD CONSTRAINT fk_bookings_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL");
+  if (!(await constraintExists("bookings", "fk_bookings_return_schedule"))) await pool.query("ALTER TABLE bookings ADD CONSTRAINT fk_bookings_return_schedule FOREIGN KEY (return_schedule_id) REFERENCES flight_schedules(id)");
+  if (!(await constraintExists("bookings", "fk_bookings_return_fare"))) await pool.query("ALTER TABLE bookings ADD CONSTRAINT fk_bookings_return_fare FOREIGN KEY (return_fare_id) REFERENCES fares(id)");
+
+  await addColumn("passengers", "date_of_birth", "DATE NULL");
+  await addColumn("passengers", "gender", "ENUM('male','female','other') NULL");
+  await addColumn("passengers", "nationality", "VARCHAR(80) NULL");
+  await addColumn("passengers", "document_type", "VARCHAR(20) NULL");
+  await addColumn("passengers", "document_number", "VARCHAR(40) NULL");
+  await addColumn("passengers", "seat_number", "VARCHAR(5) NULL");
+  await addColumn("passengers", "return_seat_number", "VARCHAR(5) NULL");
+
+  await addColumn("hotels", "property_type", "VARCHAR(40) NOT NULL DEFAULT 'hotel'");
+  await addColumn("hotels", "distance_from_center_km", "DECIMAL(6,2) NULL");
+  await addColumn("hotels", "check_in_time", "TIME NULL");
+  await addColumn("hotels", "check_out_time", "TIME NULL");
+  await addColumn("hotels", "cancellation_policy", "VARCHAR(1000) NULL");
+  await addColumn("hotels", "free_cancellation_hours", "SMALLINT UNSIGNED NULL");
+  await addColumn("hotels", "payment_policy", "ENUM('pay_at_hotel','partial','full') NOT NULL DEFAULT 'pay_at_hotel'");
+  await addColumn("hotels", "prepayment_percent", "TINYINT UNSIGNED NULL");
+
+  await addColumn("hotel_reservations", "adults", "TINYINT UNSIGNED NULL");
+  await addColumn("hotel_reservations", "children", "TINYINT UNSIGNED NOT NULL DEFAULT 0");
+  await addColumn("hotel_reservations", "special_requests", "VARCHAR(500) NULL");
+  await addColumn("hotel_reservations", "discount_amount", "DECIMAL(12,2) NOT NULL DEFAULT 0");
+  await addColumn("hotel_reservations", "tax_amount", "DECIMAL(12,2) NOT NULL DEFAULT 0");
+  await addColumn("hotel_reservations", "service_fee", "DECIMAL(12,2) NOT NULL DEFAULT 0");
+  await addColumn("hotel_reservations", "amount_due_now", "DECIMAL(12,2) NOT NULL DEFAULT 0");
+  await addColumn("hotel_reservations", "amount_paid", "DECIMAL(12,2) NOT NULL DEFAULT 0");
+  await extendEnum("hotel_reservations", "payment_status", "PARTIALLY_PAID", "ENUM('PENDING','PARTIALLY_PAID','PAID','FAILED','REFUNDED') NOT NULL DEFAULT 'PENDING'");
+
+  await addColumn("taxi_routes", "pickup_lat", "DECIMAL(10,7) NULL");
+  await addColumn("taxi_routes", "pickup_lng", "DECIMAL(10,7) NULL");
+  await addColumn("taxi_routes", "dropoff_lat", "DECIMAL(10,7) NULL");
+  await addColumn("taxi_routes", "dropoff_lng", "DECIMAL(10,7) NULL");
+
+  await addColumn("taxi_bookings", "vehicle_type_id", "BIGINT UNSIGNED NULL");
+  await addColumn("taxi_bookings", "vehicle_type_name", "VARCHAR(100) NULL");
+  await addColumn("taxi_bookings", "driver_id", "BIGINT UNSIGNED NULL");
+  await addColumn("taxi_bookings", "base_fare", "DECIMAL(12,2) NULL");
+  await addColumn("taxi_bookings", "distance_fare", "DECIMAL(12,2) NOT NULL DEFAULT 0");
+  await addColumn("taxi_bookings", "discount_amount", "DECIMAL(12,2) NOT NULL DEFAULT 0");
+  await addColumn("taxi_bookings", "tax_amount", "DECIMAL(12,2) NOT NULL DEFAULT 0");
+  await addColumn("taxi_bookings", "service_fee", "DECIMAL(12,2) NOT NULL DEFAULT 0");
+  await addColumn("taxi_bookings", "distance_km", "DECIMAL(8,2) NULL");
+  await addColumn("taxi_bookings", "estimated_minutes", "SMALLINT UNSIGNED NULL");
+  if (!(await constraintExists("taxi_bookings", "fk_taxi_bookings_vehicle_type"))) await pool.query("ALTER TABLE taxi_bookings ADD CONSTRAINT fk_taxi_bookings_vehicle_type FOREIGN KEY (vehicle_type_id) REFERENCES taxi_vehicle_types(id) ON DELETE SET NULL");
+  if (!(await constraintExists("taxi_bookings", "fk_taxi_bookings_driver"))) await pool.query("ALTER TABLE taxi_bookings ADD CONSTRAINT fk_taxi_bookings_driver FOREIGN KEY (driver_id) REFERENCES taxi_drivers(id) ON DELETE SET NULL");
+}
+
+/** 006: bus operator policies, bus or jeep, and the stops a traveller chose. Existing rows keep their values. */
+async function addBusDetailColumns() {
+  await addColumn("bus_operators", "luggage_policy", "VARCHAR(500) NULL");
+  await addColumn("bus_operators", "cancellation_policy", "VARCHAR(1000) NULL");
+  await addColumn("buses", "vehicle_category", "ENUM('bus','jeep') NOT NULL DEFAULT 'bus'");
+  await addColumn("bus_bookings", "boarding_point", "VARCHAR(180) NULL");
+  await addColumn("bus_bookings", "dropping_point", "VARCHAR(180) NULL");
+}
+
+async function addFlightBookingColumns() {
+  await addColumn("airlines", "logo_url", "VARCHAR(500) NULL");
+  await addColumn("flight_schedules", "source_url", "VARCHAR(1000) NULL AFTER data_source");
+  await addColumn("flight_schedules", "source_checked_on", "DATE NULL AFTER source_url");
+  await addColumn("fares", "checked_baggage_kg", "SMALLINT UNSIGNED NULL");
+  await addColumn("fares", "cabin_baggage_kg", "SMALLINT UNSIGNED NULL");
+  await addColumn("fares", "cancellation_policy", "VARCHAR(1000) NULL");
+  await addColumn("fares", "booking_conditions", "VARCHAR(1000) NULL");
+  await addColumn("bookings", "itinerary_number", "VARCHAR(20) NULL");
+  await addColumn("bookings", "confirmed_at", "DATETIME NULL");
+  if (!(await indexExists("bookings", "uq_bookings_itinerary_number"))) {
+    await pool.query("ALTER TABLE bookings ADD UNIQUE KEY uq_bookings_itinerary_number (itinerary_number)");
+  }
+  await addColumn("passengers", "document_country", "VARCHAR(80) NULL AFTER document_number");
+  await addColumn("passengers", "document_expiry", "DATE NULL AFTER document_country");
+}
+
+async function columnIsNullable(tableName, columnName) {
+  const [rows] = await pool.execute(
+    `SELECT is_nullable AS nullable FROM information_schema.columns
+     WHERE table_schema = DATABASE() AND table_name = ? AND column_name = ?`,
+    [tableName, columnName],
+  );
+  return rows[0]?.nullable === "YES";
+}
+
+async function columnLength(tableName, columnName) {
+  const [rows] = await pool.execute(
+    `SELECT character_maximum_length AS length FROM information_schema.columns
+     WHERE table_schema = DATABASE() AND table_name = ? AND column_name = ?`,
+    [tableName, columnName],
+  );
+  return Number(rows[0]?.length || 0);
+}
+
+async function addIndex(tableName, indexName, definition) {
+  if (!(await indexExists(tableName, indexName))) {
+    await pool.query(`ALTER TABLE \`${tableName}\` ADD ${definition}`);
+    console.log(`Added ${tableName}.${indexName}`);
+  }
+}
+
+async function addForeignKey(tableName, constraintName, definition) {
+  if (!(await constraintExists(tableName, constraintName))) {
+    await pool.query(`ALTER TABLE \`${tableName}\` ADD CONSTRAINT \`${constraintName}\` ${definition}`);
+    console.log(`Added ${tableName}.${constraintName}`);
+  }
+}
+
+/**
+ * 010: driver and provider roles, driver approval/availability/location, on-demand taxi rides, refund-pending
+ * payment states and provider ownership of operators and hotels. Every change is a new nullable/defaulted
+ * column, a widened column, a relaxed NOT NULL or an enum gaining values; existing rows keep their values.
+ */
+async function addOperationsColumns() {
+  await extendEnum("users", "role", "driver", "ENUM('customer','admin','driver','provider') NOT NULL DEFAULT 'customer'");
+  await addColumn("users", "phone", "VARCHAR(30) NULL AFTER email");
+
+  // Drivers created by an admin before this migration were already working, so they count as approved.
+  await addColumn("taxi_drivers", "user_id", "BIGINT UNSIGNED NULL AFTER id");
+  await addColumn("taxi_drivers", "approval_status", "ENUM('pending','approved','rejected','suspended') NOT NULL DEFAULT 'approved' AFTER status");
+  await addColumn("taxi_drivers", "availability", "ENUM('offline','online') NOT NULL DEFAULT 'offline' AFTER approval_status");
+  await addColumn("taxi_drivers", "current_lat", "DECIMAL(10,7) NULL");
+  await addColumn("taxi_drivers", "current_lng", "DECIMAL(10,7) NULL");
+  await addColumn("taxi_drivers", "location_updated_at", "DATETIME NULL");
+  await addColumn("taxi_drivers", "current_booking_id", "BIGINT UNSIGNED NULL");
+  await addColumn("taxi_drivers", "vehicle_color", "VARCHAR(40) NULL");
+  await addColumn("taxi_drivers", "license_expiry", "DATE NULL");
+  await addColumn("taxi_drivers", "review_note", "VARCHAR(500) NULL");
+  await addColumn("taxi_drivers", "reviewed_by", "BIGINT UNSIGNED NULL");
+  await addColumn("taxi_drivers", "reviewed_at", "DATETIME NULL");
+  await addIndex("taxi_drivers", "uq_taxi_drivers_user", "UNIQUE KEY uq_taxi_drivers_user (user_id)");
+  // A driver row points at no more than one ride, and a ride can be the current ride of only one driver.
+  await addIndex("taxi_drivers", "uq_taxi_drivers_current_booking", "UNIQUE KEY uq_taxi_drivers_current_booking (current_booking_id)");
+  await addIndex("taxi_drivers", "idx_taxi_drivers_dispatch", "KEY idx_taxi_drivers_dispatch (approval_status, availability, vehicle_type_id)");
+  await addForeignKey("taxi_drivers", "fk_taxi_drivers_user", "FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL");
+  await addForeignKey("taxi_drivers", "fk_taxi_drivers_reviewer", "FOREIGN KEY (reviewed_by) REFERENCES users(id) ON DELETE SET NULL");
+
+  // On-demand rides have no fixed route, so route_id becomes optional; addresses from map search can be long.
+  if (!(await columnIsNullable("taxi_bookings", "route_id"))) {
+    await pool.query("ALTER TABLE taxi_bookings MODIFY route_id BIGINT UNSIGNED NULL");
+    console.log("Made taxi_bookings.route_id optional");
+  }
+  for (const column of ["pickup_location", "destination"]) {
+    if ((await columnLength("taxi_bookings", column)) < 255) {
+      await pool.query(`ALTER TABLE taxi_bookings MODIFY ${column} VARCHAR(255) NOT NULL`);
+      console.log(`Widened taxi_bookings.${column}`);
+    }
+  }
+  await extendEnum(
+    "taxi_bookings",
+    "status",
+    "SEARCHING_DRIVER",
+    "ENUM('REQUESTED','SEARCHING_DRIVER','DRIVER_ASSIGNED','ACCEPTED','DRIVER_ARRIVING','ARRIVED','IN_PROGRESS','COMPLETED','CANCELLED','NO_DRIVER_FOUND','PENDING','CONFIRMED','ON_TRIP') NOT NULL DEFAULT 'REQUESTED'",
+  );
+  await extendEnum("taxi_bookings", "payment_status", "REFUND_PENDING", "ENUM('PENDING','PAID','FAILED','REFUND_PENDING','REFUNDED') NOT NULL DEFAULT 'PENDING'");
+  await addColumn("taxi_bookings", "ride_type", "ENUM('route','on_demand') NOT NULL DEFAULT 'route' AFTER route_id");
+  await addColumn("taxi_bookings", "pickup_lat", "DECIMAL(10,7) NULL");
+  await addColumn("taxi_bookings", "pickup_lng", "DECIMAL(10,7) NULL");
+  await addColumn("taxi_bookings", "dropoff_lat", "DECIMAL(10,7) NULL");
+  await addColumn("taxi_bookings", "dropoff_lng", "DECIMAL(10,7) NULL");
+  await addColumn("taxi_bookings", "route_polyline", "TEXT NULL");
+  await addColumn("taxi_bookings", "dispatch_started_at", "DATETIME NULL");
+  await addColumn("taxi_bookings", "offer_expires_at", "DATETIME NULL");
+  await addColumn("taxi_bookings", "accepted_at", "DATETIME NULL");
+  await addColumn("taxi_bookings", "arrived_at", "DATETIME NULL");
+  await addColumn("taxi_bookings", "started_at", "DATETIME NULL");
+  await addColumn("taxi_bookings", "completed_at", "DATETIME NULL");
+  await addColumn("taxi_bookings", "cancelled_at", "DATETIME NULL");
+  await addColumn("taxi_bookings", "cancelled_by", "ENUM('customer','driver','admin','system') NULL");
+  await addColumn("taxi_bookings", "cancel_reason", "VARCHAR(255) NULL");
+  await addColumn("taxi_bookings", "platform_fee", "DECIMAL(12,2) NULL");
+  await addColumn("taxi_bookings", "driver_earning", "DECIMAL(12,2) NULL");
+  await addColumn("taxi_bookings", "idempotency_key", "CHAR(36) NULL");
+  await addColumn("taxi_bookings", "request_hash", "CHAR(64) NULL");
+  await addIndex("taxi_bookings", "uq_taxi_bookings_idempotency_key", "UNIQUE KEY uq_taxi_bookings_idempotency_key (idempotency_key)");
+  await addIndex("taxi_bookings", "idx_taxi_bookings_dispatch", "KEY idx_taxi_bookings_dispatch (status, pickup_date, pickup_time)");
+  await addIndex("taxi_bookings", "idx_taxi_bookings_driver", "KEY idx_taxi_bookings_driver (driver_id, status)");
+  await addForeignKey("taxi_drivers", "fk_taxi_drivers_current_booking", "FOREIGN KEY (current_booking_id) REFERENCES taxi_bookings(id) ON DELETE SET NULL");
+
+  // Payment states for refunds. A refund starts as REFUND_PENDING and becomes REFUNDED once an admin approves it.
+  await extendEnum("demo_payments", "payment_status", "REFUND_PENDING", "ENUM('PENDING','SUCCESS','FAILED','CANCELLED','REFUND_PENDING','REFUNDED') NOT NULL DEFAULT 'PENDING'");
+  await extendEnum("service_payments", "payment_status", "REFUND_PENDING", "ENUM('PENDING','SUCCESS','FAILED','CANCELLED','REFUND_PENDING','REFUNDED') NOT NULL DEFAULT 'PENDING'");
+  await extendEnum("bus_bookings", "payment_status", "REFUND_PENDING", "ENUM('PENDING','PAID','FAILED','REFUND_PENDING','REFUNDED') NOT NULL DEFAULT 'PENDING'");
+  await extendEnum("hotel_reservations", "payment_status", "REFUND_PENDING", "ENUM('PENDING','PARTIALLY_PAID','PAID','FAILED','REFUND_PENDING','REFUNDED') NOT NULL DEFAULT 'PENDING'");
+
+  for (const table of ["bookings", "bus_bookings", "hotel_reservations"]) {
+    await addColumn(table, "cancelled_at", "DATETIME NULL");
+    await addColumn(table, "cancel_reason", "VARCHAR(255) NULL");
+  }
+
+  // Which provider account manages an operator or a hotel. NULL = managed by Tripzo admins only.
+  for (const table of ["bus_operators", "hotels"]) {
+    await addColumn(table, "provider_id", "BIGINT UNSIGNED NULL");
+    await addIndex(table, `idx_${table}_provider`, `KEY idx_${table}_provider (provider_id)`);
+    await addForeignKey(table, `fk_${table}_provider`, "FOREIGN KEY (provider_id) REFERENCES service_providers(id) ON DELETE SET NULL");
+  }
+}
+
 async function migrate() {
   await pool.query(`CREATE TABLE IF NOT EXISTS schema_migrations (
     version VARCHAR(120) NOT NULL PRIMARY KEY,
     applied_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+  await archiveLegacyTables();
+  await runSqlFile(CORE_SCHEMA);
+  await runSqlFile(SITE_CONTENT);
+  await addColumn("airports", "timezone", "VARCHAR(64) NULL");
+  await addColumn("airlines", "icao_code", "CHAR(3) NULL");
   await addColumn("bookings", "travel_date", "DATE NULL");
   await addColumn("bookings", "fare_id", "BIGINT UNSIGNED NULL");
   await addColumn("bookings", "idempotency_key", "CHAR(36) NULL");
@@ -321,20 +623,43 @@ async function migrate() {
     await pool.query("ALTER TABLE taxi_bookings ADD UNIQUE KEY uq_taxi_booking_reference (booking_reference)");
   }
 
+  await runSqlFile(BOOKING_PLATFORM);
+  await addBookingPlatformColumns();
+
   // The original schema was imported before this migration runner existed.
   // Mark its known additive booking migration as present, then record this
   // idempotent management migration after all of its checks have succeeded.
   await pool.execute(
-    "INSERT IGNORE INTO schema_migrations (version) VALUES (?), (?)",
-    ["001_demo_booking_workflow", "002_admin_management"],
+    "INSERT IGNORE INTO schema_migrations (version) VALUES (?), (?), (?), (?)",
+    ["001_demo_booking_workflow", "002_admin_management", "003_core_schema", "004_site_content"],
   );
+  await pool.execute("INSERT IGNORE INTO schema_migrations (version) VALUES (?)", ["005_booking_platform"]);
+
+  await runSqlFile(BUS_DETAILS);
+  await addBusDetailColumns();
+  await pool.execute("INSERT IGNORE INTO schema_migrations (version) VALUES (?)", ["006_bus_details"]);
+
+  // A destinations table created before source_url existed needs the column before the starter INSERT runs.
+  if (await tableExists("destinations")) await addColumn("destinations", "source_url", "VARCHAR(1000) NULL AFTER summary");
+  await runSqlFile(DESTINATIONS);
+  await pool.execute("INSERT IGNORE INTO schema_migrations (version) VALUES (?)", ["007_destinations"]);
+
+  await addFlightBookingColumns();
+  await pool.execute("INSERT IGNORE INTO schema_migrations (version) VALUES (?)", ["008_flight_booking"]);
+
+  await runSqlFile(TRIP_PLANS);
+  await pool.execute("INSERT IGNORE INTO schema_migrations (version) VALUES (?)", ["009_trip_plans"]);
+
+  await runSqlFile(OPERATIONS);
+  await addOperationsColumns();
+  await pool.execute("INSERT IGNORE INTO schema_migrations (version) VALUES (?)", ["010_operations"]);
   console.log("Tripzo database migrations complete.");
 }
 
 try {
   await migrate();
 } catch (error) {
-  console.error("Migration failed:", error.code || error.name);
+  console.error("Migration failed:", error.code ? `${error.code} ${error.sqlMessage || ""}`.trim() : error.message);
   process.exitCode = 1;
 } finally {
   await pool.end();
