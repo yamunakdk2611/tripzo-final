@@ -8,36 +8,39 @@ import { HomeSection } from '@/features/home/components/HomeSection';
 import { useRequest } from '@/hooks/useRequest';
 import { formatDate, formatMoney, pluralize } from '@/lib/format';
 
-function RouteLink({ href, from, to, detail }) {
+function RouteLink({ icon: Icon, href, from, to, detail }) {
   return (
     <li>
       <Link
         href={href}
-        className="group flex items-center gap-3 rounded-2xl bg-white px-4 py-3.5 ring-1 ring-[#E2E8F0] transition hover:ring-[#0193E8]"
+        className="group flex items-center gap-4 px-3 py-2.5 transition hover:bg-mist sm:px-4"
       >
-        <span className="min-w-0 flex-1">
-          <span className="block truncate font-extrabold text-[#012438]">
+        <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-mist text-leaf group-hover:bg-white">
+          <Icon className="size-5" aria-hidden="true" />
+        </span>
+        <span className="min-w-0 flex-1 sm:grid sm:grid-cols-2 sm:items-center sm:gap-4">
+          <span className="block truncate text-lg font-bold text-navy">
             {from} <span aria-hidden="true">→</span>
             <span className="sr-only">to</span> {to}
           </span>
-          <span className="mt-0.5 block text-xs font-semibold text-[#17202A]/60">{detail}</span>
+          <span className="mt-0.5 block text-sm text-ink/70 sm:mt-0">{detail}</span>
         </span>
-        <ArrowRight className="size-4 shrink-0 text-[#0193E8] transition group-hover:translate-x-0.5" aria-hidden="true" />
+        <span className="flex shrink-0 items-center gap-2 text-base font-bold text-navy">
+          <span aria-hidden="true" className="hidden sm:inline">
+            Search
+          </span>
+          <ArrowRight className="size-4 text-leaf transition group-hover:translate-x-0.5" aria-hidden="true" />
+        </span>
       </Link>
     </li>
   );
 }
 
-function RouteGroup({ icon: Icon, title, children }) {
+function RouteGroup({ title, children }) {
   return (
-    <div className="rounded-3xl bg-[#F7F9FB] p-4 ring-1 ring-[#E2E8F0] sm:p-5">
-      <h3 className="flex items-center gap-2 text-base font-extrabold text-[#012438]">
-        <span className="flex size-9 items-center justify-center rounded-full bg-white text-[#0193E8] ring-1 ring-[#E2E8F0]">
-          <Icon className="size-4" aria-hidden="true" />
-        </span>
-        {title}
-      </h3>
-      <ul className="mt-4 space-y-2.5">{children}</ul>
+    <div>
+      <h3 className="text-lg font-bold text-navy">{title}</h3>
+      <ul className="mt-2 divide-y divide-line overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-line">{children}</ul>
     </div>
   );
 }
@@ -52,16 +55,16 @@ export function PopularRoutes() {
   return (
     <HomeSection
       id="routes-title"
-      eyebrow="Open for booking"
       title="Popular routes"
       description="Routes with the most upcoming departures listed on Tripzo."
     >
-      <div className={flights.length && buses.length ? 'mt-8 grid gap-5 lg:grid-cols-2' : 'mt-8 max-w-2xl'}>
+      <div className="mt-5 space-y-6">
         {flights.length ? (
-          <RouteGroup icon={Plane} title="Flights">
+          <RouteGroup title="Flights">
             {flights.map((route) => (
               <RouteLink
                 key={`${route.fromCode}-${route.toCode}`}
+                icon={Plane}
                 href={`/flights?${new URLSearchParams({ from: route.fromCode, to: route.toCode })}`}
                 from={route.fromCity}
                 to={route.toCity}
@@ -71,10 +74,11 @@ export function PopularRoutes() {
           </RouteGroup>
         ) : null}
         {buses.length ? (
-          <RouteGroup icon={Bus} title="Buses & jeeps">
+          <RouteGroup title="Buses & jeeps">
             {buses.map((route) => (
               <RouteLink
                 key={`${route.fromCity}-${route.toCity}`}
+                icon={Bus}
                 href={`/buses?${new URLSearchParams({ from: route.fromCity, to: route.toCity, date: route.nextDate, passengers: '1' })}`}
                 from={route.fromCity}
                 to={route.toCity}

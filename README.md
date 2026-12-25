@@ -18,6 +18,12 @@ npm run dev
 
 The site and API are served from `http://localhost:3000`. For production, run `npm run build` and `npm start`. Before pushing, run `npm run lint`, `npm run typecheck` (generates route types, then runs `tsc`) and `npm run build`.
 
+## Page banners and uploaded images
+
+Manage page-specific banners at **Admin → Banners**. Migrations `011_page_banners.sql` and `012_page_banner_starters.sql` create the banner table and editable starter banners for the home, flights, buses, airport taxi, hotels and trip planner pages. The current schema allows one banner per page key.
+
+Uploaded banner images are stored outside `public/` under `storage/uploads/banners` and served from `/api/media/banners/...`; the database stores their paths, not their binary data. Production deployments must provide writable, persistent storage for this directory and share it between app instances. Local container filesystems are not persistent or shared automatically.
+
 ## Database and admin commands
 
 These read `.env.local` (Node's `--env-file`), so create it first.
@@ -25,7 +31,7 @@ These read `.env.local` (Node's `--env-file`), so create it first.
 | Command | Purpose |
 |---|---|
 | `npm run db:check` | Test the MySQL connection |
-| `npm run db:migrate` | Create the core tables, then add the booking, admin, hotel, taxi, bus, destination and trip-plan tables/columns (idempotent; safe to re-run) |
+| `npm run db:migrate` | Create the core tables, then add the booking, admin, hotel, taxi, bus, destination, trip-plan and page-banner tables/columns (idempotent; safe to re-run) |
 | `npm run admin:create` | Create the first administrator from `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` (12+ chars). Remove `ADMIN_PASSWORD` afterwards |
 | `npm run admin:reset-password` | Set a new password for the active admin `ADMIN_EMAIL` |
 | `npm run admin:change-email` | Change the active admin `ADMIN_EMAIL` to `ADMIN_NEW_EMAIL` |
@@ -33,7 +39,7 @@ These read `.env.local` (Node's `--env-file`), so create it first.
 
 `migrations/003_core_schema.sql` creates the core tables (`users`, `airports`, `airlines`, `flight_schedules`, `fares`, `flight_offers`, `bookings`, `passengers`, `demo_payments`) when they are missing. If an older, incompatible table with one of the names Tripzo uses is **empty**, `db:migrate` renames it to `legacy_<name>` before creating the new one. It stops without changing anything if such a table holds rows, or if the `legacy_` name is already taken. It never drops or truncates data.
 
-A new database has no flights, hotels or taxi routes. Add them in the admin panel; Tripzo has no sample inventory.
+A new database has no flights, hotels, taxi routes or taxi vehicle types. Add them in the admin panel (a taxi route needs its four map points and at least one active vehicle type before it can be booked); Tripzo has no sample inventory.
 
 `migrations/006_bus_details.sql` adds `bus_route_stops` (the stops along a bus route), and `db:migrate` adds `bus_operators.luggage_policy`/`cancellation_policy`, `buses.vehicle_category` (`bus` or `jeep`) and `bus_bookings.boarding_point`/`dropping_point`. All are nullable or defaulted; existing rows are unchanged.
 
@@ -66,9 +72,9 @@ Browser → Next.js App Router /api/* → server handlers and services → MySQL
 - `src/services/` contains client API services and the migrated server-side domain handlers/models. Queries and booking/payment logic run only on the server.
 - `migrations/` holds the SQL migrations that `db:migrate` applies; it records each one in `schema_migrations`.
 - `scripts/` holds the database and admin CLI commands listed above.
-- Public pages share one palette (navy `#012438`, Travel Blue `#0193E8` for calls to action, `#F7F9FB` background) plus a subtle per-section accent (flights, hotels, taxis, buses), set by `SiteShell` and defined in `globals.css`. The public site also uses a type scale one step smaller than Tailwind's default; the admin panel keeps the default.
+- The site uses navy, green and white on a pale mint background, with azure and gold as small accents. Every shade is a named theme colour (`navy`, `leaf`, `azure`, `haze`, `mist`, …) defined in `globals.css`; use those instead of hex values. Main pages open with `PageHero`, and bundled photos with their licence credits live in `src/lib/photo-credits.js`. The public site also uses a type scale one step smaller than Tailwind's default; the admin panel keeps the default.
 - Page photos live in `public/images/{home,flights,stays,taxi,buses,destinations}/`. Replace a file with a full-size original under the same name to sharpen it.
-- The homepage hero (`home/hero.jpg`), the bus page hero (`buses/hero.jpg`) and the eight destination photos are from Wikimedia Commons under CC BY / CC BY-SA licences. Their credits are shown next to each photo; the hero credits are in `src/lib/photo-credits.js` and the destination credits in the `destinations` table. Keep a credit with any of these photos wherever it is used.
+- The homepage hero (`home/everest.jpg`), the bus page hero (`buses/malekhu.jpg`) and the eight destination photos are from Wikimedia Commons under CC BY / CC BY-SA licences. Their credits are shown next to each photo; the hero credits are in `src/lib/photo-credits.js` and the destination credits in the `destinations` table. Keep a credit with any of these photos wherever it is used.
 
 ## Existing capabilities
 

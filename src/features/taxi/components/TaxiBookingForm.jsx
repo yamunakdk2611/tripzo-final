@@ -1,58 +1,68 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useMemo, useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { useState } from 'react';
+import { useForm, useWatch } from 'react-hook-form';
 import { toast } from 'sonner';
 import { z } from 'zod';
 
 import { Field, Input, Select } from '@/components/common/form';
-import { Notice } from '@/components/common/states';
+import { LoadingState, Notice } from '@/components/common/states';
 import { Button } from '@/components/ui/button';
 import { taxiService } from '@/features/taxi/services/taxi';
-import { formatMoney, nowTimeInNepal, todayInNepal } from '@/lib/format';
+import { useRequest } from '@/hooks/useRequest';
+import { formatMoney, nowTimeInNepal, pluralize, todayInNepal } from '@/lib/format';
 import { errorMessage } from '@/services/api';
 
-function buildSchema(maxPassengers) {
-  return z
-    .object({
-      pickupDate: z.string().min(1, 'Pick a date').refine((value) => value >= todayInNepal(), 'Pick today or a later date'),
-      pickupTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Pick a pickup time'),
-      passengers: z.number().int().min(1).max(maxPassengers, `This vehicle seats up to ${maxPassengers}`),
-      customerName: z.string().trim().min(2, 'Enter your name').max(180, 'Use 180 characters or fewer'),
-      customerPhone: z.string().trim().regex(/^\+?[0-9 ()-]{7,20}$/, 'Enter a valid phone number'),
-    })
-    .refine((values) => values.pickupDate !== todayInNepal() || values.pickupTime > nowTimeInNepal(), {
-      path: ['pickupTime'],
-      message: 'Pick a time later than now',
-    });
-}
+const schema = z
+  .object({
+    vehicleTypeId: z.number().int(),
+    pickupDate: z.string().min(1, 'Pick a date').refine((value) => value >= todayInNepal(), 'Pick today or a later date'),
+    pickupTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Pick a pickup time'),
+    passengers: z.number().int().min(1),
+    contactPhone: z.string().trim().regex(/^\+?[0-9 ()-]{7,20}$/, 'Enter a valid phone number'),
+    pickupNote: z.string().trim().max(500, 'Use 500 characters or fewer'),
+  })
+  .refine((values) => values.pickupDate !== todayInNepal() || values.pickupTime > nowTimeInNepal(), {
+    path: ['pickupTime'],
+    message: 'Pick a time later than now',
+  });
 
-export function TaxiBookingForm({ route, customer, onBooked }) {
+function RideForm({ route, options, customer, onBooked }) {
   const [submitError, setSubmitError] = useState('');
   // Stays true after success so the button can't create a second booking while the page changes.
   const [booked, setBooked] = useState(false);
-  const schema = useMemo(() => buildSchema(route.maxPassengers), [route.maxPassengers]);
-
+  // Reused when the same details are retried, so a lost response can't create two rides.
+  const [attempt, setAttempt] = useState({ payload: '', key: '' });
   const {
     register,
     handleSubmit,
+    control,
+    getValues,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm({
     resolver: zodResolver(schema),
     defaultValues: {
+      vehicleTypeId: options[0].vehicleTypeId,
       pickupDate: todayInNepal(),
       pickupTime: '',
       passengers: 1,
-      customerName: customer?.fullName || '',
-      customerPhone: '',
+      contactPhone: customer.phone || '',
+      pickupNote: '',
     },
   });
+  const vehicleTypeId = useWatch({ control, name: 'vehicleTypeId' });
+  const vehicle = options.find((option) => option.vehicleTypeId === vehicleTypeId) || options[0];
 
-  async function onSubmit(values) {
+  async function onSubmit({ pickupNote, ...values }) {
     setSubmitError('');
+    const payload = { routeId: route.id, ...values, ...(pickupNote ? { pickupNote } : {}), when: 'later', paymentMethod: 'cash' };
+    const fingerprint = JSON.stringify(payload);
+    const key = attempt.payload === fingerprint ? attempt.key : crypto.randomUUID();
+    setAttempt({ payload: fingerprint, key });
     try {
-      const booking = await taxiService.book({ routeId: route.id, ...values, paymentMethod: 'cash' });
+      const booking = await taxiService.request(payload, key);
       toast.success('Taxi booked. Pay the driver in cash.');
       setBooked(true);
       onBooked(booking.bookingReference);
@@ -65,39 +75,56 @@ export function TaxiBookingForm({ route, customer, onBooked }) {
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
-      <div className="rounded-2xl bg-[#E8F4FD] p-4">
-        <p className="font-extrabold text-[#012438]">
-          {route.pickupLocation} → {route.destination}
-        </p>
-        <p className="mt-1 text-2xl font-extrabold text-[#012438]">{formatMoney(route.fare, route.currency)}</p>
-        <p className="text-xs font-semibold text-[#17202A]/60">Fixed fare for the whole vehicle · {route.vehicleType}</p>
-      </div>
-
-      <div className="grid grid-cols-2 gap-3">
+      <Field
+        label="Vehicle"
+        error={errors.vehicleTypeId?.message}
+        hint={[vehicle.description, vehicle.luggageCapacity ? `Space for ${pluralize(vehicle.luggageCapacity, 'bag')}` : null].filter(Boolean).join(' · ')}
+      >
+        <Select
+          {...register('vehicleTypeId', {
+            valueAsNumber: true,
+            // A smaller vehicle can't keep a larger group than the passenger list now offers.
+            onChange: (event) => {
+              const next = options.find((option) => option.vehicleTypeId === Number(event.target.value));
+              if (next && getValues('passengers') > next.passengerCapacity) setValue('passengers', next.passengerCapacity);
+            },
+          })}
+        >
+          {options.map((option) => (
+            <option key={option.vehicleTypeId} value={option.vehicleTypeId}>
+              {option.name} · up to {option.passengerCapacity} · {formatMoney(option.total, option.currency)}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      <div className="grid gap-4 min-[420px]:grid-cols-2">
         <Field label="Pickup date" error={errors.pickupDate?.message}>
           <Input type="date" min={todayInNepal()} invalid={!!errors.pickupDate} {...register('pickupDate')} />
         </Field>
-        <Field label="Pickup time" error={errors.pickupTime?.message}>
+        <Field label="Pickup time" error={errors.pickupTime?.message} hint="At least 15 minutes from now.">
           <Input type="time" invalid={!!errors.pickupTime} {...register('pickupTime')} />
         </Field>
       </div>
       <Field label="Passengers" error={errors.passengers?.message}>
         <Select {...register('passengers', { valueAsNumber: true })}>
-          {Array.from({ length: route.maxPassengers }, (_, index) => index + 1).map((count) => (
+          {Array.from({ length: vehicle.passengerCapacity }, (_, index) => index + 1).map((count) => (
             <option key={count} value={count}>
               {count}
             </option>
           ))}
         </Select>
       </Field>
-      <Field label="Your name" error={errors.customerName?.message}>
-        <Input autoComplete="name" invalid={!!errors.customerName} {...register('customerName')} />
+      <Field label="Phone" error={errors.contactPhone?.message} hint="The driver will call this number.">
+        <Input type="tel" autoComplete="tel" placeholder="+977 98…" invalid={!!errors.contactPhone} {...register('contactPhone')} />
       </Field>
-      <Field label="Phone" error={errors.customerPhone?.message} hint="The driver will call this number.">
-        <Input type="tel" autoComplete="tel" placeholder="+977 98…" invalid={!!errors.customerPhone} {...register('customerPhone')} />
+      <Field label="Note for the driver (optional)" error={errors.pickupNote?.message}>
+        <Input maxLength={500} placeholder="Terminal, landmark or flight number" invalid={!!errors.pickupNote} {...register('pickupNote')} />
       </Field>
 
-      <Notice>Pay the driver in cash. Online payment isn’t available yet.</Notice>
+      <p className="flex items-baseline justify-between gap-4 border-t border-line pt-4 text-sm text-ink/70">
+        Total, paid to the driver in cash
+        <span className="text-2xl font-bold text-navy">{formatMoney(vehicle.total, vehicle.currency)}</span>
+      </p>
       {submitError ? <Notice tone="danger">{submitError}</Notice> : null}
 
       <Button type="submit" variant="accent" size="lg" className="w-full" loading={isSubmitting || booked}>
@@ -105,4 +132,22 @@ export function TaxiBookingForm({ route, customer, onBooked }) {
       </Button>
     </form>
   );
+}
+
+/** Loads the vehicles and exact totals for a route, then takes the pickup details. */
+export function TaxiBookingForm({ route, customer, onBooked }) {
+  const { data, error, loading, reload } = useRequest(() => taxiService.quote({ routeId: route.id }), [route.id]);
+
+  if (loading) return <LoadingState rows={2} label="Getting the fare" />;
+  if (error || !data.options.length) {
+    return (
+      <Notice tone="warn" title="This route can’t be booked online yet">
+        <p>{error ? errorMessage(error) : 'No vehicle is available for this route.'}</p>
+        <Button variant="outline" size="sm" className="mt-3" onClick={reload}>
+          Check again
+        </Button>
+      </Notice>
+    );
+  }
+  return <RideForm route={route} options={data.options} customer={customer} onBooked={onBooked} />;
 }

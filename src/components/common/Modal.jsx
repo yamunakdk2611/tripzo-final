@@ -27,7 +27,7 @@ export function Modal({ open, onClose, title, description, size = 'md', children
         if (event.target === ref.current) onClose();
       }}
       className={cn(
-        'm-auto w-[calc(100%-2rem)] rounded-3xl bg-white p-0 text-[#17202A] shadow-2xl backdrop:bg-[#012438]/60 backdrop:backdrop-blur-sm',
+        'm-auto w-[calc(100%-2rem)] rounded-2xl bg-white p-0 text-ink shadow-lg backdrop:bg-navy/60',
         SIZES[size],
       )}
     >
@@ -35,8 +35,8 @@ export function Modal({ open, onClose, title, description, size = 'md', children
         <div className="max-h-[88vh] overflow-y-auto p-6 sm:p-8">
           <div className="mb-6 flex items-start justify-between gap-4">
             <div>
-              <h2 className="text-xl font-extrabold tracking-tight text-[#012438]">{title}</h2>
-              {description ? <p className="mt-1 text-sm text-[#17202A]/65">{description}</p> : null}
+              <h2 className="text-xl font-bold tracking-tight text-navy">{title}</h2>
+              {description ? <p className="mt-1 text-sm text-ink/65">{description}</p> : null}
             </div>
             <Button variant="ghost" size="icon" onClick={onClose} aria-label="Close dialog" className="-mr-2 -mt-2 shrink-0">
               <X />
@@ -52,7 +52,7 @@ export function Modal({ open, onClose, title, description, size = 'md', children
 export function ConfirmDialog({ open, title, message, confirmLabel = 'Confirm', danger = false, loading = false, onConfirm, onClose }) {
   return (
     <Modal open={open} onClose={onClose} title={title} size="sm">
-      <p className="text-sm leading-relaxed text-[#17202A]/75">{message}</p>
+      <p className="text-sm leading-relaxed text-ink/75">{message}</p>
       <div className="mt-6 flex justify-end gap-3">
         <Button variant="outline" onClick={onClose} disabled={loading}>
           Keep it

@@ -1,11 +1,11 @@
 import { cn } from '@/lib/utils';
 
 const TONES = {
-  good: 'bg-emerald-50 text-emerald-700 ring-emerald-600/25',
-  warn: 'bg-amber-50 text-amber-800 ring-amber-600/30',
-  bad: 'bg-red-50 text-red-700 ring-red-600/25',
-  info: 'bg-sky-50 text-sky-800 ring-sky-600/25',
-  neutral: 'bg-slate-100 text-slate-700 ring-slate-500/25',
+  good: 'bg-leaf text-white ring-leaf',
+  warn: 'bg-mist text-navy ring-leaf/40',
+  bad: 'bg-white text-navy ring-navy',
+  info: 'bg-haze text-navy ring-haze',
+  neutral: 'bg-white text-ink/70 ring-line',
 };
 
 const STATUS_TONE = {
@@ -46,7 +46,7 @@ function humanize(value) {
 }
 
 export function StatusBadge({ status, label, className }) {
-  if (!status) return <span className="text-[#17202A]/40">—</span>;
+  if (!status) return <span className="text-ink/40">—</span>;
   const tone = TONES[STATUS_TONE[status] || 'neutral'];
   return (
     <span className={cn('inline-flex items-center rounded-full px-2.5 py-1 text-xs font-bold ring-1 ring-inset', tone, className)}>

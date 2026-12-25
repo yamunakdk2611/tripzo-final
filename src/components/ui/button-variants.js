@@ -1,16 +1,16 @@
 import { cva } from 'class-variance-authority';
 
 export const buttonVariants = cva(
-  'inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl text-sm font-bold transition-colors outline-none focus-visible:ring-4 focus-visible:ring-[#0193E8]/25 disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0',
+  'inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl text-sm font-bold transition-colors outline-none focus-visible:ring-4 focus-visible:ring-leaf/25 disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0',
   {
     variants: {
       variant: {
-        default: 'bg-[#012438] text-white hover:bg-[#023A5C]',
-        accent: 'bg-[#0193E8] text-white hover:bg-[#0179C0]',
-        outline: 'border border-[#E2E8F0] bg-white text-[#012438] hover:bg-[#E8F4FD]',
-        ghost: 'text-[#012438] hover:bg-[#012438]/10',
-        light: 'bg-white text-[#012438] hover:bg-[#E8F4FD]',
-        danger: 'bg-red-600 text-white hover:bg-red-700',
+        default: 'bg-navy text-white hover:bg-navy-soft',
+        accent: 'bg-leaf text-white hover:bg-leaf-strong',
+        outline: 'border border-line bg-white text-navy hover:bg-mist',
+        ghost: 'text-navy hover:bg-navy/10',
+        light: 'bg-white text-navy hover:bg-mist',
+        danger: 'bg-white text-navy ring-2 ring-inset ring-navy hover:bg-mist',
       },
       size: {
         default: 'h-11 px-5',

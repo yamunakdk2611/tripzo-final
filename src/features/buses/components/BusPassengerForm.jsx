@@ -47,10 +47,10 @@ export function BusPassengerForm({ seats, customer, defaultValues, onBack, onSub
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-6">
-      <fieldset className="rounded-3xl bg-white p-5 ring-1 ring-[#E2E8F0] sm:p-6">
+      <fieldset className="rounded-2xl bg-white p-5 ring-1 ring-line sm:p-6">
         <legend className="sr-only">Contact details</legend>
-        <h2 className="text-lg font-extrabold text-[#012438]">Contact details</h2>
-        <p className="mt-1 text-sm text-[#17202A]/65">We show these on the ticket so the operator can reach you.</p>
+        <h2 className="text-lg font-bold text-navy">Contact details</h2>
+        <p className="mt-1 text-sm text-ink/65">We show these on the ticket so the operator can reach you.</p>
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <Field label="Full name" error={errors.contactName?.message}>
             <Input autoComplete="name" invalid={!!errors.contactName} {...register('contactName')} />
@@ -67,11 +67,11 @@ export function BusPassengerForm({ seats, customer, defaultValues, onBack, onSub
       {seats.map((seat, index) => {
         const fieldErrors = errors.passengers?.[index];
         return (
-          <fieldset key={seat} className="rounded-3xl bg-white p-5 ring-1 ring-[#E2E8F0] sm:p-6">
+          <fieldset key={seat} className="rounded-2xl bg-white p-5 ring-1 ring-line sm:p-6">
             <legend className="sr-only">Passenger in seat {seat}</legend>
-            <h2 className="flex items-center gap-2 text-lg font-extrabold text-[#012438]">
+            <h2 className="flex items-center gap-2 text-lg font-bold text-navy">
               Passenger {index + 1}
-              <span className="rounded-full bg-tz-accent/10 px-2.5 py-0.5 text-xs font-extrabold text-tz-accent-strong">Seat {seat}</span>
+              <span className="rounded-full bg-leaf/10 px-2.5 py-0.5 text-xs font-bold text-leaf-strong">Seat {seat}</span>
             </h2>
             <input type="hidden" {...register(`passengers.${index}.seat`)} />
             <div className="mt-4 grid gap-4 sm:grid-cols-[2fr_1fr_1fr]">

@@ -73,9 +73,9 @@ function toggle(list, value) {
 function FilterGroup({ title, children }) {
   const id = useId();
   return (
-    <div className="border-t border-[#E2E8F0] pt-4 first:border-t-0 first:pt-0">
+    <div className="border-t border-line pt-4 first:border-t-0 first:pt-0">
       <fieldset aria-labelledby={id}>
-        <legend id={id} className="mb-2.5 text-xs font-extrabold uppercase tracking-wide text-[#012438]">
+        <legend id={id} className="mb-2.5 text-xs font-bold uppercase tracking-wide text-navy">
           {title}
         </legend>
         <div className="space-y-1">{children}</div>
@@ -86,10 +86,10 @@ function FilterGroup({ title, children }) {
 
 function CheckOption({ label, hint, checked, onChange }) {
   return (
-    <label className="flex min-h-9 cursor-pointer items-center gap-2.5 rounded-lg px-1.5 text-sm text-[#17202A]/80 hover:bg-[#F7F9FB]">
-      <input type="checkbox" checked={checked} onChange={onChange} className="size-4 shrink-0 rounded accent-[#0193E8]" />
+    <label className="flex min-h-9 cursor-pointer items-center gap-2.5 rounded-lg px-1.5 text-sm text-ink/80 hover:bg-paper">
+      <input type="checkbox" checked={checked} onChange={onChange} className="size-4 shrink-0 rounded accent-leaf" />
       <span className="min-w-0 flex-1 truncate font-semibold">{label}</span>
-      {hint ? <span className="shrink-0 text-xs font-semibold text-[#17202A]/50">{hint}</span> : null}
+      {hint ? <span className="shrink-0 text-xs font-semibold text-ink/50">{hint}</span> : null}
     </label>
   );
 }
@@ -182,11 +182,11 @@ export function FlightResults({ flights: allFlights, onSelect, lockedCabin = nul
 
   return (
     <div className="grid gap-6 lg:grid-cols-[16rem_minmax(0,1fr)] lg:items-start">
-      <aside aria-label="Filters" className="rounded-2xl bg-white ring-1 ring-[#E2E8F0] lg:sticky lg:top-24">
-        <p className="hidden items-center gap-2 px-4 py-3.5 text-sm font-extrabold text-[#012438] lg:flex">
+      <aside aria-label="Filters" className="rounded-2xl bg-white ring-1 ring-line lg:sticky lg:top-24">
+        <p className="hidden items-center gap-2 px-4 py-3.5 text-sm font-bold text-navy lg:flex">
           <SlidersHorizontal className="size-4" aria-hidden="true" />
           Filter by:
-          {activeFilters ? <span className="rounded-full bg-tz-accent px-2 py-0.5 text-[11px] text-white">{activeFilters}</span> : null}
+          {activeFilters ? <span className="rounded-full bg-leaf px-2 py-0.5 text-[11px] text-white">{activeFilters}</span> : null}
         </p>
         <button
           type="button"
@@ -195,12 +195,12 @@ export function FlightResults({ flights: allFlights, onSelect, lockedCabin = nul
           aria-controls="flight-filters"
           onClick={() => setFiltersOpen((open) => !open)}
         >
-          <span className="inline-flex items-center gap-2 text-sm font-extrabold text-[#012438]">
+          <span className="inline-flex items-center gap-2 text-sm font-bold text-navy">
             <SlidersHorizontal className="size-4" aria-hidden="true" />
             Filter by:
-            {activeFilters ? <span className="rounded-full bg-tz-accent px-2 py-0.5 text-[11px] text-white">{activeFilters}</span> : null}
+            {activeFilters ? <span className="rounded-full bg-leaf px-2 py-0.5 text-[11px] text-white">{activeFilters}</span> : null}
           </span>
-          <ChevronDown className={cn('size-4 text-[#012438] transition', filtersOpen && 'rotate-180')} aria-hidden="true" />
+          <ChevronDown className={cn('size-4 text-navy transition', filtersOpen && 'rotate-180')} aria-hidden="true" />
         </button>
 
         <div id="flight-filters" className={cn('space-y-4 px-4 pb-4', !filtersOpen && 'max-lg:hidden')}>
@@ -260,7 +260,7 @@ export function FlightResults({ flights: allFlights, onSelect, lockedCabin = nul
       </aside>
 
       <div className="min-w-0 space-y-4">
-        <div role="group" aria-label="Sort results" className="grid grid-cols-3 gap-1 rounded-2xl bg-white p-1 ring-1 ring-[#E2E8F0]">
+        <div role="group" aria-label="Sort results" className="grid grid-cols-3 gap-1 rounded-2xl bg-white p-1 ring-1 ring-line">
           {SORTS.map(({ id, label }) => {
             const leader = leaders[id];
             const active = sort === id;
@@ -271,12 +271,12 @@ export function FlightResults({ flights: allFlights, onSelect, lockedCabin = nul
                 aria-pressed={active}
                 onClick={() => change(setSort)(id)}
                 className={cn(
-                  'min-h-14 rounded-xl px-2 py-2 text-center outline-none transition focus-visible:ring-4 focus-visible:ring-[#0193E8]/25 sm:px-4 sm:text-left',
-                  active ? 'bg-[#012438] text-white' : 'text-[#012438] hover:bg-[#F7F9FB]',
+                  'min-h-14 rounded-xl px-2 py-2 text-center outline-none transition focus-visible:ring-4 focus-visible:ring-leaf/25 sm:px-4 sm:text-left',
+                  active ? 'bg-navy text-white' : 'text-navy hover:bg-paper',
                 )}
               >
-                <span className="block text-sm font-extrabold">{label}</span>
-                <span className={cn('block truncate text-xs font-semibold', active ? 'text-[#C3DCEB]' : 'text-[#17202A]/55')}>
+                <span className="block text-sm font-bold">{label}</span>
+                <span className={cn('block truncate text-xs font-semibold', active ? 'text-haze' : 'text-ink/55')}>
                   {leader ? (
                     <>
                       {formatMoney(leader.lowestFare.price, leader.lowestFare.currency)}
@@ -291,7 +291,7 @@ export function FlightResults({ flights: allFlights, onSelect, lockedCabin = nul
           })}
         </div>
 
-        <p className="text-xs font-semibold text-[#17202A]/60" aria-live="polite">
+        <p className="text-xs font-semibold text-ink/60" aria-live="polite">
           Showing {Math.min(visible, sorted.length)} of {sorted.length}
           {sorted.length !== flights.length ? ` (${flights.length} before filters)` : ''}
         </p>

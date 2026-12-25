@@ -8,6 +8,7 @@ import * as airports from '@/services/server/controllers/airportController.js';
 import * as adminPlatform from '@/services/server/controllers/adminPlatformController.js';
 import * as bookings from '@/services/server/controllers/bookingController.js';
 import * as buses from '@/services/server/controllers/busController.js';
+import * as banners from '@/services/server/controllers/bannerController.js';
 import * as checkout from '@/services/server/controllers/checkoutController.js';
 import * as content from '@/services/server/controllers/contentController.js';
 import * as customers from '@/services/server/controllers/customerController.js';
@@ -93,11 +94,12 @@ const customerRoute = (
   middleware: Controller = requireCustomer,
 ): ApiRoute => ({ method, path, handler, middleware: [middleware] });
 
-const adminRoute = (method: string, path: string, handler: Controller): ApiRoute => ({
+const adminRoute = (method: string, path: string, handler: Controller, upload = false): ApiRoute => ({
   method,
   path,
   handler,
   middleware: [requireAdmin],
+  ...(upload ? { upload: true } : {}),
 });
 
 const accountRoute = (method: string, path: string, handler: Controller, upload = false): ApiRoute => ({
@@ -229,6 +231,9 @@ const routes: ApiRoute[] = [
   publicRoute('GET', '/testimonials', content.getTestimonials),
   publicRoute('GET', '/destinations', content.getDestinations),
   publicRoute('GET', '/popular-routes', content.getPopularRoutes),
+  publicRoute('GET', '/banners', banners.activeBanners),
+  publicRoute('GET', '/banners/:pageKey', banners.activeBanner),
+  publicRoute('GET', '/media/banners/:name', banners.bannerImage),
   publicRoute('POST', '/newsletter', content.subscribe),
   publicRoute('POST', '/admin/login', admin.login),
   adminRoute('GET', '/admin/dashboard', admin.fullDashboard),
@@ -320,6 +325,12 @@ const routes: ApiRoute[] = [
   adminRoute('POST', '/admin/testimonials', content.saveTestimonial),
   adminRoute('PUT', '/admin/testimonials/:id', content.saveTestimonial),
   adminRoute('DELETE', '/admin/testimonials/:id', content.deleteTestimonial),
+  adminRoute('GET', '/admin/banners', banners.adminBanners),
+  adminRoute('POST', '/admin/banners', banners.createBanner),
+  adminRoute('POST', '/admin/banners/upload', banners.uploadBannerImage, true),
+  adminRoute('PUT', '/admin/banners/:id', banners.updateBanner),
+  adminRoute('PUT', '/admin/banners/:id/status', banners.setBannerStatus),
+  adminRoute('DELETE', '/admin/banners/:id', banners.deleteBanner),
   adminRoute('GET', '/admin/newsletter-subscribers', content.adminSubscribers),
   adminRoute('DELETE', '/admin/newsletter-subscribers/:id', content.deleteSubscriber),
   adminRoute('GET', '/admin/audit-logs', admin.auditLogs),
@@ -606,14 +617,14 @@ export async function handleApiRequest(request: NextRequest) {
     if (syntheticResponse.file) {
       const { buffer, contentType, fileName } = syntheticResponse.file;
       const safeName = fileName.replace(/[^\w.\- ]+/g, '').slice(0, 120) || 'file';
-      // Private uploads: never cached, never sniffed, shown inline only for images and PDFs.
+      const publicBannerImage = path.startsWith('/media/banners/');
       return new NextResponse(new Uint8Array(buffer), {
         status: 200,
         headers: {
           'content-type': contentType,
           'content-length': String(buffer.length),
           'content-disposition': `${/^(image\/(jpeg|png|webp)|application\/pdf)$/.test(contentType) ? 'inline' : 'attachment'}; filename="${safeName}"`,
-          'cache-control': 'private, no-store',
+          'cache-control': publicBannerImage ? 'public, max-age=31536000, immutable' : 'private, no-store',
           'x-content-type-options': 'nosniff',
           'content-security-policy': "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox",
         },

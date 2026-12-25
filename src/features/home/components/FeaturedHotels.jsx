@@ -17,7 +17,6 @@ export function FeaturedHotels() {
   return (
     <HomeSection
       id="hotels-title"
-      eyebrow="Places to stay"
       title="Featured hotels"
       description="Hotels listed on Tripzo, with rooms you can reserve for your dates."
       action={
@@ -26,7 +25,7 @@ export function FeaturedHotels() {
         </Link>
       }
     >
-      <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {hotels.map((hotel) => (
           <HotelCard key={hotel.id} hotel={hotel} />
         ))}

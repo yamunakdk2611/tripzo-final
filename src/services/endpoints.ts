@@ -6,6 +6,10 @@ export const endpoints = {
   newsletter: 'newsletter',
   destinations: 'destinations',
   popularRoutes: 'popular-routes',
+  banners: {
+    list: 'banners',
+    forPage: (pageKey: string) => `banners/${encode(pageKey)}`,
+  },
   flights: {
     search: 'flights/search',
     checkout: 'flights/checkout',
@@ -113,8 +117,13 @@ export const endpoints = {
     dashboard: 'admin/dashboard',
     profile: 'admin/settings/profile',
     password: 'admin/settings/password',
+    pricing: 'admin/settings/pricing',
     hotel: (id: string | number) => `admin/hotels/${encodeURIComponent(id)}`,
     hotelContent: (id: string | number) =>
       `admin/hotels/${encodeURIComponent(id)}/content`,
+    banners: 'admin/banners',
+    banner: (id: string | number) => `admin/banners/${encode(id)}`,
+    bannerStatus: (id: string | number) => `admin/banners/${encode(id)}/status`,
+    bannerUpload: 'admin/banners/upload',
   },
 } as const;

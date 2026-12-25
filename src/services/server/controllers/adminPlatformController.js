@@ -55,9 +55,9 @@ export const catalogDeactivate = respond(async (req) => {
     await audit(req, "cancel", "bus-schedules", id, `Departure cancelled; ${result.cancelledBookings} booking(s) cancelled`);
     return result;
   }
-  await Catalog.deactivate(req.params.entity, id);
-  await audit(req, "deactivate", req.params.entity, id, `${Catalog.label(req.params.entity)} deactivated`);
-  return { id };
+  const status = await Catalog.deactivate(req.params.entity, id);
+  await audit(req, status === "deleted" ? "delete" : "deactivate", req.params.entity, id, `${Catalog.label(req.params.entity)} ${status}`);
+  return { id, status };
 });
 
 /* ---------- Fees ---------- */
@@ -144,6 +144,8 @@ export const updateHotelReservation = respond(async (req) => {
     const status = nextStatus(BOOKING_FLOW, row.status, req.body?.status);
     const paymentStatus = nextPaymentStatus(row.paymentStatus, req.body?.paymentStatus);
     const paid = paymentStatus === "PAID" ? Number(row.total) : Number(row.paid);
+    // An unpaid hold lasts 30 minutes; after that the room may already belong to someone else.
+    if (row.status === "PENDING" && status === "CONFIRMED") await HotelReservation.assertRoomsStillHeld(connection, id);
     if (paymentStatus !== row.paymentStatus) await recordCounterPayment(connection, "hotel", row, Math.round((Number(row.total) - Number(row.paid)) * 100) / 100);
     await connection.execute("UPDATE hotel_reservations SET status = ?, payment_status = ?, amount_paid = ? WHERE id = ?", [status, paymentStatus, paid, id]);
     return { id, status, paymentStatus };
@@ -173,6 +175,7 @@ export const updateBusBooking = respond(async (req) => {
     const row = await lockRow(connection, "bus_bookings", id, "id, booking_reference AS reference, user_id AS userId, currency, total_amount AS total, status, payment_status AS paymentStatus");
     const status = nextStatus(BOOKING_FLOW, row.status, req.body?.status);
     const paymentStatus = nextPaymentStatus(row.paymentStatus, req.body?.paymentStatus);
+    if (row.status === "PENDING" && status === "CONFIRMED") await BusBooking.assertSeatsStillHeld(connection, id);
     if (paymentStatus !== row.paymentStatus) await recordCounterPayment(connection, "bus", row, Number(row.total));
     await connection.execute("UPDATE bus_bookings SET status = ?, payment_status = ? WHERE id = ?", [status, paymentStatus, id]);
     return { id, status, paymentStatus };

@@ -33,7 +33,7 @@ function Cell({ column, row }) {
   if (column.type === 'money') return formatMoney(value, row.currency);
   if (column.type === 'date') return formatDate(value);
   if (column.type === 'datetime') return formatDateTime(value);
-  if (value === null || value === undefined || value === '') return <span className="text-[#17202A]/40">—</span>;
+  if (value === null || value === undefined || value === '') return <span className="text-ink/40">—</span>;
   return column.mono ? <span className="font-mono text-xs">{String(value)}</span> : String(value);
 }
 
@@ -93,8 +93,8 @@ export function ResourceManager({ config, headingLevel = 'h1' }) {
     <div>
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <Heading className="text-2xl font-extrabold tracking-tight text-[#012438]">{config.title}</Heading>
-          <p className="mt-1 max-w-2xl text-sm text-[#17202A]/65">{config.description}</p>
+          <Heading className="text-2xl font-bold tracking-tight text-navy">{config.title}</Heading>
+          <p className="mt-1 max-w-2xl text-sm text-ink/65">{config.description}</p>
         </div>
         {config.create ? (
           <Button variant="accent" onClick={() => setDialog({ type: 'create' })}>
@@ -106,13 +106,13 @@ export function ResourceManager({ config, headingLevel = 'h1' }) {
       <div className="mt-6 flex flex-wrap items-end gap-3">
         <label className="relative block min-w-56 flex-1 sm:max-w-sm">
           <span className="sr-only">Search {config.title}</span>
-          <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-[#0193E8]" aria-hidden="true" />
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-leaf" aria-hidden="true" />
           <input
             type="search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Search this table"
-            className="h-11 w-full rounded-xl border border-[#E2E8F0] bg-white pl-10 pr-4 text-sm font-medium focus:border-[#0193E8] focus:outline-none focus:ring-4 focus:ring-[#0193E8]/15"
+            className="h-11 w-full rounded-xl border border-line bg-white pl-10 pr-4 text-sm font-medium focus:border-leaf focus:outline-none focus:ring-4 focus:ring-leaf/15"
           />
         </label>
         {config.statusFilter ? (
@@ -140,9 +140,9 @@ export function ResourceManager({ config, headingLevel = 'h1' }) {
         ) : null}
 
         {!list.loading && !list.error && visible.length > 0 ? (
-          <div className="overflow-x-auto rounded-2xl bg-white ring-1 ring-[#E2E8F0]">
+          <div className="overflow-x-auto rounded-2xl bg-white ring-1 ring-line">
             <table className="w-full min-w-max text-left text-sm">
-              <thead className="border-b border-[#E2E8F0] bg-[#E8F4FD] text-xs font-bold text-[#012438]">
+              <thead className="border-b border-line bg-mist text-xs font-bold text-navy">
                 <tr>
                   {config.columns.map((column) => (
                     <th key={column.key} scope="col" className="whitespace-nowrap px-4 py-3">
@@ -154,11 +154,11 @@ export function ResourceManager({ config, headingLevel = 'h1' }) {
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E2E8F0]/60">
+              <tbody className="divide-y divide-line/60">
                 {visible.map((row, index) => (
-                  <tr key={row.id ?? index} className="hover:bg-[#F7F9FB]">
+                  <tr key={row.id ?? index} className="hover:bg-paper">
                     {config.columns.map((column) => (
-                      <td key={column.key} className="whitespace-nowrap px-4 py-3 font-medium text-[#17202A]/85">
+                      <td key={column.key} className="whitespace-nowrap px-4 py-3 font-medium text-ink/85">
                         <Cell column={column} row={row} />
                       </td>
                     ))}
@@ -177,7 +177,7 @@ export function ResourceManager({ config, headingLevel = 'h1' }) {
                             </Button>
                           ))}
                         {config.remove && (config.remove.when ? config.remove.when(row) : true) ? (
-                          <Button variant="ghost" size="sm" className="text-red-700 hover:bg-red-50" onClick={() => setDialog({ type: 'remove', row })}>
+                          <Button variant="ghost" size="sm" className="text-navy hover:bg-mist" onClick={() => setDialog({ type: 'remove', row })}>
                             {config.remove.label}
                           </Button>
                         ) : null}

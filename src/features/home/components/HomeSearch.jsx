@@ -1,6 +1,6 @@
 'use client';
 
-import { BedDouble, Bus, Car, Plane, Search } from 'lucide-react';
+import { BedDouble, Bus, Car, Plane, RefreshCw, Search, ShieldCheck, UserRound } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
@@ -8,6 +8,7 @@ import { useMemo, useState } from 'react';
 import { Field, Input, Select } from '@/components/common/form';
 import { ErrorState, LoadingState } from '@/components/common/states';
 import { Button } from '@/components/ui/button';
+import { HeroPanel } from '@/components/common/PageHero';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { BusSearchForm, busQueryString } from '@/features/buses/components/BusSearchForm';
 import { busesService } from '@/features/buses/services/buses';
@@ -25,12 +26,18 @@ const TABS = [
   { id: 'stays', label: 'Hotels', icon: BedDouble },
 ];
 
+const PROMISES = [
+  { icon: UserRound, title: 'Every booking under one account' },
+  { icon: RefreshCw, title: 'Seats and prices checked when you book' },
+  { icon: ShieldCheck, title: 'Online payments in test mode only' },
+];
+
 /** Shown instead of a search form when nothing of that kind can be booked. */
 function NothingListed({ href, linkLabel, children }) {
   return (
-    <p className="text-sm text-[#17202A]/70">
+    <p className="py-4 text-base text-white">
       {children}{' '}
-      <Link href={href} className="font-bold text-[#0274B8] underline">
+      <Link href={href} className="font-bold text-white underline underline-offset-2">
         {linkLabel}
       </Link>
     </p>
@@ -62,33 +69,37 @@ function FlightsTab() {
 
   return (
     <>
-    <form onSubmit={submit} noValidate className="grid gap-4 md:grid-cols-2 lg:grid-cols-[1fr_1fr_10.5rem_9rem_auto] lg:items-start">
-      <Field label="From">
-        <Select value={from} onChange={(event) => { setFrom(event.target.value); setError(''); }} disabled={loading || Boolean(airportsError)}>
-          <option value="">{loading ? 'Loading airports…' : airportsError ? 'Airports unavailable' : 'Select airport'}</option>
-          {options}
-        </Select>
-      </Field>
-      <Field label="To">
-        <Select value={to} onChange={(event) => { setTo(event.target.value); setError(''); }} disabled={loading || Boolean(airportsError)}>
-          <option value="">{loading ? 'Loading airports…' : airportsError ? 'Airports unavailable' : 'Select airport'}</option>
-          {options}
-        </Select>
-      </Field>
-      <Field label="Date">
-        <Input type="date" min={todayInNepal()} value={date} onChange={(event) => { setDate(event.target.value); setError(''); }} />
-      </Field>
-      <Field label="Passengers">
-        <Select value={passengers} onChange={(event) => setPassengers(Number(event.target.value))}>
-          {[1, 2, 3, 4, 5, 6].map((count) => (
-            <option key={count} value={count}>{pluralize(count, 'adult')}</option>
-          ))}
-        </Select>
-      </Field>
-      <Button type="submit" size="lg" className="h-12 md:col-span-2 lg:col-span-1 lg:mt-6.5">
-        <Search /> Search flights
-      </Button>
-      {error ? <p role="alert" className="text-sm font-semibold text-red-600 md:col-span-2 lg:col-span-5">{error}</p> : null}
+    <form onSubmit={submit} noValidate>
+      <div className="search-row grid-cols-2 lg:grid-cols-[1.4fr_1.4fr_1fr_1fr_auto]">
+        <Field label="From" className="col-span-2 sm:col-span-1">
+          <Select value={from} onChange={(event) => { setFrom(event.target.value); setError(''); }} disabled={loading || Boolean(airportsError)}>
+            <option value="">{loading ? 'Loading airports…' : airportsError ? 'Airports unavailable' : 'Select airport'}</option>
+            {options}
+          </Select>
+        </Field>
+        <Field label="To" className="col-span-2 sm:col-span-1">
+          <Select value={to} onChange={(event) => { setTo(event.target.value); setError(''); }} disabled={loading || Boolean(airportsError)}>
+            <option value="">{loading ? 'Loading airports…' : airportsError ? 'Airports unavailable' : 'Select airport'}</option>
+            {options}
+          </Select>
+        </Field>
+        <Field label="Date">
+          <Input type="date" min={todayInNepal()} value={date} onChange={(event) => { setDate(event.target.value); setError(''); }} />
+        </Field>
+        <Field label="Passengers">
+          <Select value={passengers} onChange={(event) => setPassengers(Number(event.target.value))}>
+            {[1, 2, 3, 4, 5, 6].map((count) => (
+              <option key={count} value={count}>{pluralize(count, 'adult')}</option>
+            ))}
+          </Select>
+        </Field>
+        <div className="search-cell col-span-2 flex p-2.5 lg:col-span-1">
+          <Button type="submit" size="lg" variant="accent" className="w-full">
+          <Search /> Search flights
+        </Button>
+      </div>
+      </div>
+      {error ? <p role="alert" className="mt-3 text-sm font-semibold">{error}</p> : null}
     </form>
     {airportsError ? <ErrorState message={errorMessage(airportsError)} onRetry={reload} /> : null}
   </>
@@ -120,32 +131,36 @@ function StaysTab() {
 
   return (
     <>
-    <form onSubmit={submit} noValidate className="grid gap-4 md:grid-cols-2 lg:grid-cols-[1.2fr_1fr_1fr_8rem_auto] lg:items-start">
-      <Field label="City">
-        <Select value={city} onChange={(event) => setCity(event.target.value)} disabled={loading || Boolean(error)}>
-          <option value="">All cities</option>
-          {cities.map((name) => (
-            <option key={name} value={name}>{name}</option>
-          ))}
-        </Select>
-      </Field>
-      <Field label="Check-in">
-        <Input type="date" min={today} value={checkIn} onChange={(event) => { setDateError(''); setCheckIn(event.target.value); if (event.target.value && checkOut <= event.target.value) setCheckOut(addDays(event.target.value, 1)); }} />
-      </Field>
-      <Field label="Check-out">
-        <Input type="date" min={addDays(checkIn || today, 1)} value={checkOut} onChange={(event) => { setDateError(''); setCheckOut(event.target.value); }} />
-      </Field>
-      <Field label="Guests">
-        <Select value={guests} onChange={(event) => setGuests(Number(event.target.value))}>
-          {[1, 2, 3, 4, 5, 6].map((count) => (
-            <option key={count} value={count}>{count}</option>
-          ))}
-        </Select>
-      </Field>
-      <Button type="submit" size="lg" className="h-12 md:col-span-2 lg:col-span-1 lg:mt-6.5">
-        <Search /> Find stays
-      </Button>
-      {dateError ? <p role="alert" className="text-sm font-semibold text-red-600 md:col-span-2 lg:col-span-5">{dateError}</p> : null}
+    <form onSubmit={submit} noValidate>
+      <div className="search-row grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr_auto]">
+        <Field label="City" className="col-span-2 sm:col-span-1">
+          <Select value={city} onChange={(event) => setCity(event.target.value)} disabled={loading || Boolean(error)}>
+            <option value="">All cities</option>
+            {cities.map((name) => (
+              <option key={name} value={name}>{name}</option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="Check-in">
+          <Input type="date" min={today} value={checkIn} onChange={(event) => { setDateError(''); setCheckIn(event.target.value); if (event.target.value && checkOut <= event.target.value) setCheckOut(addDays(event.target.value, 1)); }} />
+        </Field>
+        <Field label="Check-out">
+          <Input type="date" min={addDays(checkIn || today, 1)} value={checkOut} onChange={(event) => { setDateError(''); setCheckOut(event.target.value); }} />
+        </Field>
+        <Field label="Guests" className="col-span-2 sm:col-span-1">
+          <Select value={guests} onChange={(event) => setGuests(Number(event.target.value))}>
+            {[1, 2, 3, 4, 5, 6].map((count) => (
+              <option key={count} value={count}>{count}</option>
+            ))}
+          </Select>
+        </Field>
+        <div className="search-cell col-span-2 flex p-2.5 lg:col-span-1">
+          <Button type="submit" size="lg" variant="accent" className="w-full">
+          <Search /> Find stays
+        </Button>
+      </div>
+      </div>
+      {dateError ? <p role="alert" className="mt-3 text-sm font-semibold">{dateError}</p> : null}
     </form>
     {error ? <ErrorState message={errorMessage(error)} onRetry={reload} /> : null}
     </>
@@ -168,7 +183,7 @@ function TaxiTab() {
 
   return (
     <>
-    <form onSubmit={submit} className="grid gap-4 md:grid-cols-[1fr_auto] md:items-start">
+    <form onSubmit={submit} className="search-row sm:grid-cols-[1fr_auto]">
       <Field label="Route">
         <Select value={slug} onChange={(event) => setSlug(event.target.value)} disabled={loading || Boolean(error)}>
           <option value="">{loading ? 'Loading routes…' : error ? 'Routes unavailable' : 'See all routes'}</option>
@@ -179,9 +194,11 @@ function TaxiTab() {
           ))}
         </Select>
       </Field>
-      <Button type="submit" size="lg" className="h-12 md:mt-6.5">
-        <Search /> Book a taxi
-      </Button>
+      <div className="search-cell flex p-2.5">
+        <Button type="submit" size="lg" variant="accent" className="w-full">
+          <Search /> Book a taxi
+        </Button>
+      </div>
     </form>
     {error ? <ErrorState message={errorMessage(error)} onRetry={reload} /> : null}
     </>
@@ -209,10 +226,9 @@ export function HomeSearch({ className }) {
       defaultValue="flights"
       className={className}
     >
-      <div className="rounded-3xl bg-white p-4 text-[#17202A] shadow-[0_30px_70px_-34px_rgba(1,36,56,0.6)] ring-1 ring-[#E2E8F0]/60 sm:p-6">
-        <TabsList aria-label="What are you booking?" className="mb-5 grid grid-cols-4 sm:inline-flex">
+      <TabsList aria-label="What are you booking?" className="mx-3 grid grid-cols-4 gap-0 rounded-b-none rounded-t-2xl border border-b-0 border-white/30 bg-navy/75 p-1.5 pb-0 sm:mx-6 sm:inline-flex sm:p-2.5 sm:pb-0">
           {TABS.map(({ id, label, shortLabel, icon: Icon }) => (
-            <TabsTrigger key={id} value={id} className="flex-col gap-1 px-1 text-xs sm:flex-row sm:gap-2 sm:px-4 sm:text-sm">
+            <TabsTrigger key={id} value={id} className="flex-col gap-1 rounded-b-none rounded-t-xl px-1 text-xs text-white hover:text-white focus-visible:ring-white data-[active]:text-leaf-strong data-[active]:shadow-none sm:min-w-32 sm:flex-row sm:gap-2 sm:px-5 sm:py-3 sm:text-base lg:min-w-44">
               <Icon aria-hidden="true" />
               {shortLabel ? (
                 <>
@@ -225,11 +241,12 @@ export function HomeSearch({ className }) {
             </TabsTrigger>
           ))}
         </TabsList>
-        <TabsContent value="flights"><FlightsTab /></TabsContent>
-        <TabsContent value="bus"><BusTab /></TabsContent>
-        <TabsContent value="taxi"><TaxiTab /></TabsContent>
-        <TabsContent value="stays"><StaysTab /></TabsContent>
-      </div>
+        <HeroPanel features={PROMISES}>
+          <TabsContent value="flights"><FlightsTab /></TabsContent>
+          <TabsContent value="bus"><BusTab /></TabsContent>
+          <TabsContent value="taxi"><TaxiTab /></TabsContent>
+          <TabsContent value="stays"><StaysTab /></TabsContent>
+        </HeroPanel>
     </Tabs>
   );
 }

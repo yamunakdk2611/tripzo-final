@@ -42,11 +42,11 @@ export function FlightLeg({ label, leg, showRules = false }) {
       <div className="flex items-center gap-3">
         <AirlineMark name={leg.airline} code={leg.airlineCode} logo={leg.airlineLogo} className="size-10" />
         <div className="min-w-0">
-          <p className="text-xs font-extrabold uppercase tracking-wide text-[#0274B8]">{label}</p>
-          <p className="font-extrabold text-[#012438]">
+          <p className="text-xs font-bold uppercase tracking-wide text-leaf-strong">{label}</p>
+          <p className="font-bold text-navy">
             {leg.airline} {leg.flightNumber}
           </p>
-          <p className="text-xs text-[#17202A]/60">
+          <p className="text-xs text-ink/60">
             {formatDate(leg.date, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}
             {leg.aircraft ? ` · ${leg.aircraft}` : ''}
           </p>
@@ -55,50 +55,50 @@ export function FlightLeg({ label, leg, showRules = false }) {
 
       <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3">
         <div className="min-w-0">
-          <p className="text-xl font-extrabold text-[#012438]">{leg.departureTime}</p>
-          <p className="text-sm font-bold text-[#012438]">
+          <p className="text-xl font-bold text-navy">{leg.departureTime}</p>
+          <p className="text-sm font-bold text-navy">
             {leg.fromCode} · {leg.fromCity}
           </p>
-          <p className="truncate text-xs text-[#17202A]/60">{leg.fromAirport}</p>
+          <p className="truncate text-xs text-ink/60">{leg.fromAirport}</p>
         </div>
-        <div className="text-center text-xs font-bold text-[#17202A]/60">
-          <Plane className="mx-auto size-4 rotate-45 text-[#0193E8]" aria-hidden="true" />
+        <div className="text-center text-xs font-bold text-ink/60">
+          <Plane className="mx-auto size-4 rotate-45 text-leaf" aria-hidden="true" />
           {formatDuration(leg.minutes)}
-          <span className="block text-emerald-700">Non-stop</span>
+          <span className="block text-leaf-strong">Non-stop</span>
         </div>
         <div className="min-w-0 text-right">
-          <p className="text-xl font-extrabold text-[#012438]">
+          <p className="text-xl font-bold text-navy">
             {leg.arrivalTime}
-            {offset ? <sup className="ml-0.5 text-xs text-tz-accent">{offset}</sup> : null}
+            {offset ? <sup className="ml-0.5 text-xs text-leaf">{offset}</sup> : null}
           </p>
-          <p className="text-sm font-bold text-[#012438]">
+          <p className="text-sm font-bold text-navy">
             {leg.toCode} · {leg.toCity}
           </p>
-          <p className="truncate text-xs text-[#17202A]/60">{leg.toAirport}</p>
+          <p className="truncate text-xs text-ink/60">{leg.toAirport}</p>
         </div>
       </div>
-      {offset ? <p className="text-xs text-[#17202A]/60">Arrives {formatDate(leg.arrivalDate)}. Times are local to each airport.</p> : null}
+      {offset ? <p className="text-xs text-ink/60">Arrives {formatDate(leg.arrivalDate)}. Times are local to each airport.</p> : null}
 
-      <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#17202A]/70">
-        <span className="font-bold text-[#012438]">
+      <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink/70">
+        <span className="font-bold text-navy">
           {CABIN_LABELS[leg.cabinClass] || 'Cabin not stated'}
           {leg.fareType ? ` · ${leg.fareType}` : ''}
         </span>
         <span className="inline-flex items-center gap-1">
-          <Luggage className="size-3.5 text-[#0193E8]" aria-hidden="true" /> {baggageLabel(leg.baggageKg, leg.cabinBaggageKg)}
+          <Luggage className="size-3.5 text-leaf" aria-hidden="true" /> {baggageLabel(leg.baggageKg, leg.cabinBaggageKg)}
         </span>
         {leg.refundable === null || leg.refundable === undefined ? null : <span>{leg.refundable ? 'Refundable' : 'Non-refundable'}</span>}
       </p>
 
       {showRules ? (
-        <div className="space-y-1 rounded-2xl bg-[#F7F9FB] p-3 text-xs text-[#17202A]/75 ring-1 ring-[#E2E8F0]">
+        <div className="space-y-1 rounded-2xl bg-paper p-3 text-xs text-ink/75 ring-1 ring-line">
           <p>
-            <span className="font-bold text-[#012438]">Cancellation and refunds: </span>
+            <span className="font-bold text-navy">Cancellation and refunds: </span>
             {leg.cancellationPolicy || 'Not stated for this fare.'}
           </p>
           {leg.bookingConditions ? (
             <p>
-              <span className="font-bold text-[#012438]">Conditions: </span>
+              <span className="font-bold text-navy">Conditions: </span>
               {leg.bookingConditions}
             </p>
           ) : null}

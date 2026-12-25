@@ -46,9 +46,9 @@ function TripSummary({ checkout, party }) {
   const { lines, totals } = priceBreakdown(legs, passengerTypes(party), checkout.pricing);
   const currency = checkout.outbound.currency;
   return (
-    <aside className="space-y-4 rounded-3xl bg-white p-5 ring-1 ring-[#E2E8F0] sm:p-6 lg:sticky lg:top-24" aria-label="Trip and price">
-      <p className="text-sm font-bold text-[#17202A]/65">{partyLabel(party)}</p>
-      <dl className="divide-y divide-[#E2E8F0]">
+    <aside className="space-y-4 rounded-2xl bg-white p-5 ring-1 ring-line sm:p-6 lg:sticky lg:top-24" aria-label="Trip and price">
+      <p className="text-sm font-bold text-ink/65">{partyLabel(party)}</p>
+      <dl className="divide-y divide-line">
         {lines.map((line) => (
           <DetailRow key={line.key} label={line.label}>
             {formatMoney(line.amount, currency)}
@@ -58,11 +58,11 @@ function TripSummary({ checkout, party }) {
         {totals.tax ? <DetailRow label="Tax">{formatMoney(totals.tax, currency)}</DetailRow> : null}
         {totals.serviceFee ? <DetailRow label="Service fee">{formatMoney(totals.serviceFee, currency)}</DetailRow> : null}
       </dl>
-      <div className="flex items-baseline justify-between border-t border-[#E2E8F0] pt-4">
-        <span className="font-bold text-[#17202A]/70">Total</span>
-        <span className="text-2xl font-extrabold text-[#012438]">{formatMoney(totals.total, currency)}</span>
+      <div className="flex items-baseline justify-between border-t border-line pt-4">
+        <span className="font-bold text-ink/70">Total</span>
+        <span className="text-2xl font-bold text-navy">{formatMoney(totals.total, currency)}</span>
       </div>
-      <p className="text-xs text-[#17202A]/55">
+      <p className="text-xs text-ink/55">
         Child and infant prices follow Tripzo’s fare rates. The server re-checks the fare and recalculates the total when you book.
       </p>
     </aside>
@@ -134,10 +134,10 @@ export default function FlightCheckoutPage({ outbound, inbound, party }) {
 
   return (
     <Container className="py-8 sm:py-12">
-      <Link href={searchAgain} className="inline-flex items-center gap-1.5 text-sm font-bold text-[#0193E8]">
+      <Link href={searchAgain} className="inline-flex items-center gap-1.5 text-sm font-bold text-leaf">
         <ArrowLeft className="size-4" aria-hidden="true" /> Back to search
       </Link>
-      <h1 className="mt-4 text-2xl font-extrabold tracking-tight text-[#012438] sm:text-3xl">Book your flight</h1>
+      <h1 className="mt-4 text-2xl font-bold tracking-tight text-navy sm:text-3xl">Book your flight</h1>
       <BookingSteps steps={FLIGHT_STEPS} current={STAGE_INDEX[stage]} className="mt-5 max-w-2xl" />
 
       {checkoutRequest.loading ? <LoadingState rows={3} className="mt-6" label="Checking the flight and fare" /> : null}
@@ -159,9 +159,9 @@ export default function FlightCheckoutPage({ outbound, inbound, party }) {
       {checkout ? (
         <div className="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
           <div className="min-w-0 space-y-6">
-            <section className="space-y-5 rounded-3xl bg-white p-5 ring-1 ring-[#E2E8F0] sm:p-6" aria-label="Your flights">
+            <section className="space-y-5 rounded-2xl bg-white p-5 ring-1 ring-line sm:p-6" aria-label="Your flights">
               {legs.map((offer, index) => (
-                <div key={offer.id} className={index ? 'border-t border-[#E2E8F0] pt-5' : undefined}>
+                <div key={offer.id} className={index ? 'border-t border-line pt-5' : undefined}>
                   <FlightLeg label={index ? 'Return' : 'Outbound'} leg={legFromOffer(offer)} showRules={stage === 'review'} />
                 </div>
               ))}
@@ -184,19 +184,19 @@ export default function FlightCheckoutPage({ outbound, inbound, party }) {
             ) : null}
 
             {stage === 'review' && details ? (
-              <section className="space-y-5 rounded-3xl bg-white p-5 ring-1 ring-[#E2E8F0] sm:p-6" aria-labelledby="review-title">
-                <h2 id="review-title" className="text-lg font-extrabold text-[#012438]">
+              <section className="space-y-5 rounded-2xl bg-white p-5 ring-1 ring-line sm:p-6" aria-labelledby="review-title">
+                <h2 id="review-title" className="text-lg font-bold text-navy">
                   Check your booking
                 </h2>
-                <dl className="divide-y divide-[#E2E8F0]">
+                <dl className="divide-y divide-line">
                   <DetailRow label="Contact">
                     {details.contactEmail}
-                    <span className="block font-semibold text-[#17202A]/65">{details.contactPhone}</span>
+                    <span className="block font-semibold text-ink/65">{details.contactPhone}</span>
                   </DetailRow>
                   {details.passengers.map((passenger, index) => (
                     <DetailRow key={index} label={PASSENGER_LABELS[passenger.type]}>
                       {passenger.firstName} {passenger.lastName}
-                      <span className="block font-semibold text-[#17202A]/65">
+                      <span className="block font-semibold text-ink/65">
                         Born {formatDate(passenger.dateOfBirth)} · {passenger.nationality}
                         {passenger.documentNumber ? ` · ${DOCUMENT_LABELS[passenger.documentType] || 'ID'} ending ${passenger.documentNumber.slice(-3)}` : ''}
                       </span>

@@ -28,19 +28,19 @@ function BookingRow({ booking }) {
 
   return (
     <li>
-      <Link href={href} className="flex flex-wrap items-center gap-4 rounded-2xl bg-white p-4 ring-1 ring-[#E2E8F0] transition hover:ring-[#0193E8]">
-        <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[#E8F4FD] text-[#0193E8]">
+      <Link href={href} className="flex flex-wrap items-center gap-4 rounded-2xl bg-white p-4 ring-1 ring-line transition hover:ring-leaf">
+        <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-mist text-leaf">
           <Icon className="size-5" aria-hidden="true" />
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate font-extrabold text-[#012438]">{booking.title}</span>
-          <span className="block text-sm text-[#17202A]/65">
+          <span className="block truncate font-bold text-navy">{booking.title}</span>
+          <span className="block text-sm text-ink/65">
             {booking.subtitle} · {formatDate(booking.startDate)}
             {isHotel && booking.endDate ? ` → ${formatDate(booking.endDate)}` : ''}
           </span>
         </span>
         <span className="text-right">
-          <span className="block font-extrabold text-[#012438]">{formatMoney(booking.amount, booking.currency)}</span>
+          <span className="block font-bold text-navy">{formatMoney(booking.amount, booking.currency)}</span>
           <StatusBadge status={booking.status} />
         </span>
       </Link>
@@ -89,8 +89,8 @@ export default function AccountPage() {
 
       {!loading && !customer ? (
         <>
-          <h1 className="mb-2 text-center text-3xl font-extrabold tracking-tight text-[#012438]">Your Tripzo account</h1>
-          <p className="mb-8 text-center text-[#17202A]/70">Sign in to see your flight, bus, hotel and taxi bookings in one place.</p>
+          <h1 className="mb-2 text-center text-3xl font-bold tracking-tight text-navy">Your Tripzo account</h1>
+          <p className="mb-8 text-center text-ink/70">Sign in to see your flight, bus, hotel and taxi bookings in one place.</p>
           <AuthPanel />
         </>
       ) : null}
@@ -99,8 +99,8 @@ export default function AccountPage() {
         <>
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
-              <h1 className="text-3xl font-extrabold tracking-tight text-[#012438]">Hello, {customer.fullName.split(' ')[0]}</h1>
-              <p className="mt-1 text-[#17202A]/70">{customer.email}</p>
+              <h1 className="text-3xl font-bold tracking-tight text-navy">Hello, {customer.fullName.split(' ')[0]}</h1>
+              <p className="mt-1 text-ink/70">{customer.email}</p>
             </div>
             <Button
               variant="outline"
@@ -113,10 +113,10 @@ export default function AccountPage() {
             </Button>
           </div>
 
-          <h2 className="mb-4 mt-10 text-lg font-extrabold text-[#012438]">My bookings</h2>
+          <h2 className="mb-4 mt-10 text-lg font-bold text-navy">My bookings</h2>
           <Bookings />
 
-          <h2 className="mb-4 mt-10 text-lg font-extrabold text-[#012438]">My trip plans</h2>
+          <h2 className="mb-4 mt-10 text-lg font-bold text-navy">My trip plans</h2>
           <SavedPlansList
             emptyAction={
               <Link href="/planner" className={buttonVariants({ variant: 'default' })}>

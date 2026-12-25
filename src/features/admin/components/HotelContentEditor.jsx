@@ -36,7 +36,7 @@ function ContentForm({ hotelId, initial, onSaved }) {
 
   return (
     <form onSubmit={submit} className="space-y-5">
-      <Field label="Photos" hint="One per line: image URL | description | primary (optional, on one line only).">
+      <Field label="Photos" hint="One per line: image address (https://… or /images/…) | description | primary (optional, on one line only).">
         <Textarea value={text.images} onChange={set('images')} rows={5} spellCheck={false} placeholder="https://example.com/lobby.jpg | Hotel lobby | primary" />
       </Field>
       <Field label="Facilities" hint="One per line, e.g. Free Wi-Fi.">
@@ -57,9 +57,9 @@ export function HotelContentEditor({ hotelId }) {
   const { data, error, loading, reload } = useRequest(() => adminService.hotelContent(hotelId), [hotelId]);
 
   return (
-    <section className="rounded-2xl bg-white p-6 ring-1 ring-[#E2E8F0]">
-      <h2 className="text-lg font-extrabold text-[#012438]">Photos, facilities and nearby places</h2>
-      <p className="mb-5 mt-1 text-sm text-[#17202A]/65">Saving replaces the existing lists for this hotel.</p>
+    <section className="rounded-2xl bg-white p-6 ring-1 ring-line">
+      <h2 className="text-lg font-bold text-navy">Photos, facilities and nearby places</h2>
+      <p className="mb-5 mt-1 text-sm text-ink/65">Saving replaces the existing lists for this hotel.</p>
       {loading ? <LoadingState rows={2} /> : null}
       {error ? <ErrorState message={errorMessage(error)} onRetry={reload} /> : null}
       {data ? <ContentForm hotelId={hotelId} initial={contentToText(data)} onSaved={reload} key={JSON.stringify(data)} /> : null}

@@ -6,12 +6,12 @@ import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
 import { Container } from '@/components/common/Container';
-import { ConfirmDialog } from '@/components/common/Modal';
 import { LoadingState, Notice, RequestErrorState } from '@/components/common/states';
 import { Button } from '@/components/ui/button';
 import { buttonVariants } from '@/components/ui/button-variants';
-import { AuthPanel } from '@/features/account/components/AuthForms';
+import { CancelBookingDialog } from '@/features/account/components/CancelBookingDialog';
 import { useCustomer } from '@/features/account/components/CustomerProvider';
+import { SignInToView } from '@/features/account/components/SignInToView';
 import { BusTicket } from '@/features/buses/components/BusTicket';
 import { BUS_STEPS } from '@/features/buses/constants';
 import { busesService } from '@/features/buses/services/buses';
@@ -20,7 +20,6 @@ import { useGatewayReturn } from '@/features/checkout/hooks/useGatewayReturn';
 import { checkoutActions } from '@/features/checkout/services/checkout';
 import { BookingSteps } from '@/features/flights/components/BookingSteps';
 import { useRequest } from '@/hooks/useRequest';
-import { errorMessage } from '@/services/api';
 
 export default function BusBookingPage({ reference }) {
   const { customer, loading: customerLoading } = useCustomer();
@@ -29,7 +28,6 @@ export default function BusBookingPage({ reference }) {
   });
   const [updated, setUpdated] = useState(null);
   const [confirming, setConfirming] = useState(false);
-  const [cancelling, setCancelling] = useState(false);
   const paymentActions = useMemo(() => checkoutActions('bus', reference), [reference]);
   // The payment check needs only the reference, so it runs even before the session has loaded.
   const verifying = useGatewayReturn(paymentActions.verify, setUpdated);
@@ -47,22 +45,9 @@ export default function BusBookingPage({ reference }) {
     }
   }
 
-  async function cancel() {
-    setCancelling(true);
-    try {
-      setUpdated(await busesService.cancel(reference));
-      toast.success('Bus booking cancelled. The seats are released.');
-      setConfirming(false);
-    } catch (cancelError) {
-      toast.error(errorMessage(cancelError));
-    } finally {
-      setCancelling(false);
-    }
-  }
-
   return (
     <Container className="max-w-4xl py-10 sm:py-14">
-      <h1 className="text-3xl font-extrabold tracking-tight text-[#012438]">Your bus ticket</h1>
+      <h1 className="text-3xl font-bold tracking-tight text-navy">Your bus ticket</h1>
       {booking && booking.status !== 'CANCELLED' ? <BookingSteps steps={BUS_STEPS} current={step} className="no-print mt-5 max-w-2xl" /> : null}
 
       <div className="mt-8 space-y-6">
@@ -76,12 +61,7 @@ export default function BusBookingPage({ reference }) {
 
         {customerLoading || (customer && loading) ? <LoadingState rows={2} /> : null}
 
-        {!customerLoading && !customer ? (
-          <div className="space-y-4">
-            <Notice title="Sign in to see this ticket">Bus tickets are kept in the account that booked them.</Notice>
-            <AuthPanel />
-          </div>
-        ) : null}
+        {!customerLoading && !customer ? <SignInToView what="ticket" /> : null}
 
         {error ? (
           <RequestErrorState
@@ -117,7 +97,7 @@ export default function BusBookingPage({ reference }) {
               <Button variant="outline" onClick={() => window.print()}>
                 <Printer /> Print or save as PDF
               </Button>
-              {awaitingPayment ? (
+              {['PENDING', 'CONFIRMED'].includes(booking.status) ? (
                 <Button variant="outline" onClick={() => setConfirming(true)}>
                   Cancel booking
                 </Button>
@@ -130,15 +110,16 @@ export default function BusBookingPage({ reference }) {
         ) : null}
       </div>
 
-      <ConfirmDialog
+      <CancelBookingDialog
         open={confirming}
-        title="Cancel this bus booking?"
-        message="Your seats are released for other travellers. This can’t be undone."
-        confirmLabel="Cancel booking"
-        danger
-        loading={cancelling}
-        onConfirm={cancel}
+        service="bus"
+        reference={reference}
         onClose={() => setConfirming(false)}
+        onCancelled={() => {
+          setConfirming(false);
+          setUpdated(null);
+          reload();
+        }}
       />
     </Container>
   );

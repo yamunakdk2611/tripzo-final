@@ -5,6 +5,7 @@ import Flight, { HOLD_MINUTES, NEPAL_COUNTRY, addDays, flightMinutes, mapSeats, 
 import Notification from "./Notification.js";
 import PaymentTransaction from "./PaymentTransaction.js";
 import Settings from "./Settings.js";
+import { refundLatePayment } from "../services/refunds.js";
 import { priceTotals, roundMoney, travellerFare } from "../../../lib/pricing.js";
 
 const makeReference = () =>
@@ -354,8 +355,8 @@ const Booking = {
    * A stale unpaid booking may only be paid if none of its chosen seats were taken since its hold ran out,
    * and the flight still has room for its travellers.
    */
-  async assertSeatsStillHeld(reference) {
-    const [rows] = await pool.execute(
+  async assertSeatsStillHeld(reference, connection = pool) {
+    const [rows] = await connection.execute(
       `SELECT id, flight_schedule_id AS scheduleId, travel_date AS travelDate, return_schedule_id AS returnScheduleId,
               return_date AS returnDate, created_at >= NOW() - INTERVAL ${HOLD_MINUTES} MINUTE AS fresh
        FROM bookings WHERE booking_reference = ? LIMIT 1`,
@@ -363,7 +364,7 @@ const Booking = {
     );
     const booking = rows[0];
     if (!booking || Number(booking.fresh) || !booking.scheduleId) return;
-    const [mine] = await pool.execute(
+    const [mine] = await connection.execute(
       "SELECT seat_number AS seat, return_seat_number AS returnSeat, passenger_type AS type FROM passengers WHERE booking_id = ?",
       [booking.id],
     );
@@ -371,14 +372,14 @@ const Booking = {
     const checks = [[booking.scheduleId, booking.travelDate, "seat"], [booking.returnScheduleId, booking.returnDate, "returnSeat"]];
     for (const [scheduleId, date, key] of checks) {
       if (!scheduleId) continue;
-      const [[schedule]] = await pool.execute("SELECT flight_number AS flightNumber, seat_capacity AS capacity FROM flight_schedules WHERE id = ?", [scheduleId]);
+      const [[schedule]] = await connection.execute("SELECT flight_number AS flightNumber, seat_capacity AS capacity FROM flight_schedules WHERE id = ?", [scheduleId]);
       if (schedule?.capacity !== null && schedule?.capacity !== undefined) {
-        const others = await seatedCount(pool, scheduleId, date, booking.id);
+        const others = await seatedCount(connection, scheduleId, date, booking.id);
         if (others + seated > Number(schedule.capacity)) {
           throw new HttpError(409, `The ${HOLD_MINUTES}-minute hold expired and ${schedule.flightNumber} has filled up. Please search again.`);
         }
       }
-      const taken = new Set(await takenSeats(pool, scheduleId, date, booking.id));
+      const taken = new Set(await takenSeats(connection, scheduleId, date, booking.id));
       const lost = mine.map((passenger) => passenger[key]).filter((seat) => seat && taken.has(seat));
       if (lost.length) throw new HttpError(409, `The hold on seat ${lost.join(", ")} expired and it was taken. Please book again.`);
     }
@@ -475,12 +476,14 @@ const Booking = {
     try {
       await connection.beginTransaction();
       const [bookingRows] = await connection.execute(
-        "SELECT id, user_id AS userId, total_amount AS amount, currency FROM bookings WHERE booking_reference = ? AND is_demo = 1 LIMIT 1 FOR UPDATE",
+        `SELECT id, user_id AS userId, total_amount AS amount, currency, booking_status AS status,
+                flight_schedule_id AS scheduleId, return_schedule_id AS returnScheduleId
+         FROM bookings WHERE booking_reference = ? AND is_demo = 1 LIMIT 1 FOR UPDATE`,
         [reference],
       );
       if (!bookingRows.length) throw new HttpError(404, "Demo booking not found.");
       const bookingId = bookingRows[0].id;
-      const { userId, currency } = bookingRows[0];
+      const { userId, currency, status, scheduleId, returnScheduleId } = bookingRows[0];
 
       const [paymentRows] = await connection.execute(
         `SELECT provider, payment_status AS paymentStatus, transaction_reference AS transactionReference
@@ -488,7 +491,7 @@ const Booking = {
         [bookingId],
       );
       const payment = paymentRows[0];
-      if (payment?.paymentStatus === "SUCCESS") {
+      if (["SUCCESS", "REFUND_PENDING", "REFUNDED"].includes(payment?.paymentStatus)) {
         await connection.commit();
         return { outcome: "paid", booking: await this.getByReference(reference) };
       }
@@ -496,13 +499,29 @@ const Booking = {
         throw new HttpError(409, "A newer payment attempt replaced this one. Check the booking and try again.");
       }
 
+      // Why a payment can't be used: the booking was cancelled, or its hold expired and the seats were resold.
+      let unusable = null;
       if (outcome === "paid") {
+        if (status === "CANCELLED") unusable = "This booking was cancelled before the payment completed.";
+        else if (status === "PENDING_PAYMENT") {
+          // Same schedule locks, in the same order, as a new booking, so nobody can take the seats meanwhile.
+          const scheduleIds = [...new Set([scheduleId, returnScheduleId].filter(Boolean).map(Number))].sort((a, b) => a - b);
+          if (scheduleIds.length) await connection.query("SELECT id FROM flight_schedules WHERE id IN (?) ORDER BY id FOR UPDATE", [scheduleIds]);
+          try {
+            await this.assertSeatsStillHeld(reference, connection);
+          } catch (error) {
+            if (!(error instanceof HttpError)) throw error;
+            unusable = error.message;
+          }
+        }
+        // Nothing was charged in the simulation, so it is simply refused; a gateway payment has to be refunded.
+        if (unusable && provider === "simulated") throw new HttpError(409, unusable);
         await connection.execute(
           `UPDATE demo_payments SET payment_status = 'SUCCESS', transaction_reference = ?
            WHERE booking_id = ?`,
           [gatewayReference, bookingId],
         );
-        await confirmBooking(connection, bookingId);
+        if (!unusable) await confirmBooking(connection, bookingId);
       } else if ((outcome === "failed" || outcome === "cancelled") && payment.paymentStatus === "PENDING") {
         await connection.execute(
           "UPDATE demo_payments SET payment_status = ? WHERE booking_id = ?",
@@ -510,7 +529,7 @@ const Booking = {
         );
       }
       const ledgerStatus = { paid: "SUCCESS", failed: "FAILED", cancelled: "CANCELLED" }[outcome];
-      if (ledgerStatus) {
+      if (outcome === "paid" || (ledgerStatus && payment.paymentStatus === "PENDING")) {
         await PaymentTransaction.settle(connection, {
           bookingType: "flight",
           bookingId,
@@ -520,16 +539,32 @@ const Booking = {
           finalReference: outcome === "paid" && provider !== "simulated" ? gatewayReference : null,
           reason,
         });
-        await Notification.create(connection, {
-          userId,
-          category: "payment",
-          title: outcome === "paid" ? "Payment received — flight booking confirmed" : outcome === "failed" ? "Payment failed" : "Payment cancelled",
-          body:
-            outcome === "paid"
-              ? `${currency} ${Number(bookingRows[0].amount).toLocaleString("en-US")} (simulated, no real money moved). Your Tripzo itinerary for ${reference} is ready.`
-              : `Booking ${reference} is still waiting for payment. You can try again from the booking page.`,
-          link: `/flights/booking/${reference}`,
-        });
+        if (unusable) {
+          await connection.execute(
+            "UPDATE bookings SET booking_status = 'CANCELLED', cancelled_at = NOW(), cancel_reason = ? WHERE id = ? AND booking_status <> 'CANCELLED'",
+            [unusable.slice(0, 255), bookingId],
+          );
+          await refundLatePayment(connection, {
+            bookingType: "flight",
+            bookingId,
+            bookingReference: reference,
+            userId,
+            amount: Number(bookingRows[0].amount),
+            currency,
+            reason: unusable,
+          });
+        } else {
+          await Notification.create(connection, {
+            userId,
+            category: "payment",
+            title: outcome === "paid" ? "Payment received — flight booking confirmed" : outcome === "failed" ? "Payment failed" : "Payment cancelled",
+            body:
+              outcome === "paid"
+                ? `${currency} ${Number(bookingRows[0].amount).toLocaleString("en-US")} (simulated, no real money moved). Your Tripzo itinerary for ${reference} is ready.`
+                : `Booking ${reference} is still waiting for payment. You can try again from the booking page.`,
+            link: `/flights/booking/${reference}`,
+          });
+        }
       }
       await connection.commit();
       return { outcome, booking: await this.getByReference(reference) };

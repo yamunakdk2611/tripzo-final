@@ -36,13 +36,13 @@ export function NewsletterSignup() {
   }
 
   return (
-    <div className="flex flex-col gap-4 rounded-3xl bg-[linear-gradient(120deg,#012438_0%,#0193E8_100%)] p-5 text-white sm:p-7 lg:flex-row lg:items-center lg:justify-between">
+    <div className="grid gap-5 rounded-2xl bg-navy p-5 text-white sm:p-8 lg:grid-cols-2 lg:items-center lg:gap-12 lg:px-16">
       <div>
-        <h2 className="text-xl font-extrabold tracking-tight sm:text-2xl">Let’s keep in touch!</h2>
-        <p className="mt-1 text-sm text-[#C3DCEB]">Leave your email to hear about new routes, hotels and features.</p>
+        <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">Let’s keep in touch!</h2>
+        <p className="mt-1 text-base text-haze">Leave your email to hear about new routes, hotels and features.</p>
       </div>
-      <form onSubmit={handleSubmit(onSubmit)} noValidate className="w-full lg:max-w-md" aria-label="Newsletter sign-up">
-        <div className="flex flex-col gap-2 sm:flex-row">
+      <form onSubmit={handleSubmit(onSubmit)} noValidate className="w-full" aria-label="Newsletter sign-up">
+        <div className="flex flex-col gap-2 sm:flex-row sm:gap-0">
           <label className="sr-only" htmlFor="newsletter-email">
             Email address
           </label>
@@ -51,17 +51,17 @@ export function NewsletterSignup() {
             type="email"
             autoComplete="email"
             placeholder="Enter your email"
+            className="border-white sm:rounded-r-none"
             invalid={!!errors.email}
-            className="border-white/30"
             {...register('email')}
           />
-          <Button type="submit" variant="accent" className="h-12 shrink-0 px-6" loading={isSubmitting}>
+          <Button type="submit" variant="accent" className="h-12 shrink-0 px-6 text-base sm:rounded-l-none" loading={isSubmitting}>
             {isSubmitting ? null : <Send />}
             Subscribe
           </Button>
         </div>
         {errors.email ? (
-          <p role="alert" className="mt-2 text-xs font-semibold text-[#FFD2C2]">
+          <p role="alert" className="mt-2 text-xs font-semibold text-white">
             {errors.email.message}
           </p>
         ) : null}

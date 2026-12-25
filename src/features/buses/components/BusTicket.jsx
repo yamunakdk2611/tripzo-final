@@ -20,8 +20,8 @@ function paymentLabel(booking) {
 function Line({ label, children }) {
   return (
     <div>
-      <dt className="text-xs font-bold text-[#17202A]/55">{label}</dt>
-      <dd className="mt-1 font-extrabold text-[#012438]">{children}</dd>
+      <dt className="text-xs font-bold text-ink/55">{label}</dt>
+      <dd className="mt-1 font-bold text-navy">{children}</dd>
     </div>
   );
 }
@@ -33,67 +33,67 @@ export function BusTicket({ booking }) {
   const arrivesLater = nextDayNote(trip.departureAt, trip.arrivalAt);
 
   return (
-    <article className="overflow-hidden rounded-3xl bg-white shadow-[0_28px_70px_-32px_rgba(1,36,56,0.6)] ring-1 ring-[#E2E8F0] print:shadow-none">
-      <div className={confirmed ? 'bg-emerald-50 px-6 py-2.5 text-center text-sm font-bold text-emerald-800' : 'bg-amber-100 px-6 py-2.5 text-center text-sm font-bold text-amber-900'}>
+    <article className="overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-line print:shadow-none">
+      <div className={confirmed ? 'bg-mist px-6 py-2.5 text-center text-sm font-bold text-leaf-strong' : 'bg-mist px-6 py-2.5 text-center text-sm font-bold text-navy'}>
         {confirmed
           ? 'Confirmed Tripzo booking · show this ticket and photo ID when boarding'
           : 'Not valid for travel · the ticket is confirmed only after payment'}
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E8F0] px-6 py-4 sm:px-8">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-6 py-4 sm:px-8">
         <Logo />
-        <p className="inline-flex items-center gap-2 text-sm font-extrabold text-[#012438]">
-          <Bus className="size-4 text-tz-accent" aria-hidden="true" /> {trip.vehicleCategory === 'jeep' ? 'Jeep ticket' : 'Bus ticket'}
+        <p className="inline-flex items-center gap-2 text-sm font-bold text-navy">
+          <Bus className="size-4 text-leaf" aria-hidden="true" /> {trip.vehicleCategory === 'jeep' ? 'Jeep ticket' : 'Bus ticket'}
         </p>
       </div>
 
       <div className="grid md:grid-cols-[1fr_17rem]">
         <div className="p-6 sm:p-8">
-          <p className="text-sm font-semibold text-[#17202A]/60">
+          <p className="text-sm font-semibold text-ink/60">
             {trip.operator} · {trip.busType} · {trip.busNumber}
           </p>
 
           <div className="mt-4 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 sm:gap-4">
             <div>
-              <p className="text-2xl font-extrabold tracking-tight text-[#012438] sm:text-3xl">{trip.fromCity}</p>
-              <p className="mt-1 break-words text-sm font-semibold text-[#17202A]/65">{booking.boardingPoint || 'Boarding point'}</p>
-              <p className="mt-3 text-xl font-extrabold text-[#012438] sm:text-2xl">{timeOf(trip.departureAt)}</p>
+              <p className="text-2xl font-bold tracking-tight text-navy sm:text-3xl">{trip.fromCity}</p>
+              <p className="mt-1 break-words text-sm font-semibold text-ink/65">{booking.boardingPoint || 'Boarding point'}</p>
+              <p className="mt-3 text-xl font-bold text-navy sm:text-2xl">{timeOf(trip.departureAt)}</p>
             </div>
-            <span className="text-center text-xs font-bold text-[#17202A]/55">{formatDuration(trip.durationMinutes)}</span>
+            <span className="text-center text-xs font-bold text-ink/55">{formatDuration(trip.durationMinutes)}</span>
             <div className="text-right">
-              <p className="text-2xl font-extrabold tracking-tight text-[#012438] sm:text-3xl">{trip.toCity}</p>
-              <p className="mt-1 break-words text-sm font-semibold text-[#17202A]/65">{booking.droppingPoint || 'Dropping point'}</p>
-              <p className="mt-3 text-xl font-extrabold text-[#012438] sm:text-2xl">
+              <p className="text-2xl font-bold tracking-tight text-navy sm:text-3xl">{trip.toCity}</p>
+              <p className="mt-1 break-words text-sm font-semibold text-ink/65">{booking.droppingPoint || 'Dropping point'}</p>
+              <p className="mt-3 text-xl font-bold text-navy sm:text-2xl">
                 {timeOf(trip.arrivalAt)}
                 {arrivesLater ? <sup className="ml-0.5 text-xs">{arrivesLater}</sup> : null}
               </p>
             </div>
           </div>
 
-          <dl className="mt-8 grid gap-6 border-t border-[#E2E8F0] pt-6 sm:grid-cols-2">
+          <dl className="mt-8 grid gap-6 border-t border-line pt-6 sm:grid-cols-2">
             <Line label="Travel date">{formatDate(trip.departureAt.slice(0, 10))}</Line>
             <Line label="Contact">
               {booking.contactName}
-              <span className="block text-sm font-semibold text-[#17202A]/65">{booking.contactPhone}</span>
+              <span className="block text-sm font-semibold text-ink/65">{booking.contactPhone}</span>
             </Line>
           </dl>
 
           <table className="mt-6 w-full text-left text-sm">
             <caption className="sr-only">Passengers and seats</caption>
-            <thead className="text-xs font-bold text-[#17202A]/55">
+            <thead className="text-xs font-bold text-ink/55">
               <tr>
                 <th scope="col" className="py-2">Seat</th>
                 <th scope="col" className="py-2">Passenger</th>
                 <th scope="col" className="py-2 text-right">Age</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#E2E8F0] font-bold text-[#012438]">
+            <tbody className="divide-y divide-line font-bold text-navy">
               {booking.passengers.map((passenger) => (
                 <tr key={passenger.seat}>
                   <td className="py-2 font-mono">{passenger.seat}</td>
                   <td className="py-2">
                     {passenger.fullName}
-                    {passenger.gender ? <span className="font-semibold text-[#17202A]/55"> · {GENDERS[passenger.gender]}</span> : null}
+                    {passenger.gender ? <span className="font-semibold text-ink/55"> · {GENDERS[passenger.gender]}</span> : null}
                   </td>
                   <td className="py-2 text-right">{passenger.age}</td>
                 </tr>
@@ -102,21 +102,21 @@ export function BusTicket({ booking }) {
           </table>
         </div>
 
-        <div className="border-t-2 border-dashed border-[#E2E8F0] bg-[#F7F9FB] p-6 sm:p-8 md:border-l-2 md:border-t-0">
+        <div className="border-t-2 border-dashed border-line bg-paper p-6 sm:p-8 md:border-l-2 md:border-t-0">
           <dl className="space-y-5">
             <Line label="Booking reference">
               <span className="break-all font-mono text-sm">{booking.bookingReference}</span>
             </Line>
             <div>
-              <dt className="text-xs font-bold text-[#17202A]/55">Status</dt>
+              <dt className="text-xs font-bold text-ink/55">Status</dt>
               <dd className="mt-1 flex flex-wrap gap-1.5">
                 <StatusBadge status={booking.status} />
                 <StatusBadge status={booking.paymentStatus} label={paymentLabel(booking)} />
               </dd>
             </div>
             <div>
-              <dt className="text-xs font-bold text-[#17202A]/55">Fare</dt>
-              <dd className="mt-1 space-y-1 text-sm font-semibold text-[#17202A]/75">
+              <dt className="text-xs font-bold text-ink/55">Fare</dt>
+              <dd className="mt-1 space-y-1 text-sm font-semibold text-ink/75">
                 <p className="flex justify-between gap-3">
                   <span>Seats × {booking.seatCount}</span> {formatMoney(booking.subtotal, booking.currency)}
                 </p>
@@ -135,7 +135,7 @@ export function BusTicket({ booking }) {
                     <span>Service fee</span> {formatMoney(booking.serviceFee, booking.currency)}
                   </p>
                 ) : null}
-                <p className="flex justify-between gap-3 border-t border-[#E2E8F0] pt-1 text-base font-extrabold text-[#012438]">
+                <p className="flex justify-between gap-3 border-t border-line pt-1 text-base font-bold text-navy">
                   <span>Total</span> {formatMoney(booking.totalAmount, booking.currency)}
                 </p>
               </dd>
@@ -145,7 +145,7 @@ export function BusTicket({ booking }) {
         </div>
       </div>
 
-      <div className="space-y-1.5 border-t border-[#E2E8F0] px-6 py-4 text-xs leading-relaxed text-[#17202A]/65 sm:px-8">
+      <div className="space-y-1.5 border-t border-line px-6 py-4 text-xs leading-relaxed text-ink/65 sm:px-8">
         <p>Be at the boarding point at least 15 minutes before departure. Schedules are set by the operator and can change; confirm with {trip.operator}{trip.operatorPhone ? ` (${trip.operatorPhone})` : ''} before you travel.</p>
         {trip.luggagePolicy ? <p>Luggage: {trip.luggagePolicy}</p> : null}
         {trip.cancellationPolicy ? <p>Cancellation: {trip.cancellationPolicy}</p> : null}

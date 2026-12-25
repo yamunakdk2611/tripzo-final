@@ -41,12 +41,16 @@ function parseDays(raw) {
   return [];
 }
 
-/** Request body for a form. Empty optional values are omitted so the API applies its own defaults. */
+/**
+ * Request body for a form. Empty optional values are omitted so the API applies its own defaults, except
+ * `clearable` fields on an edit: the API keeps those when omitted, so emptying one is sent as null.
+ */
 export function buildPayload(fields, values, mode) {
   const payload = {};
   for (const field of visibleFields(fields, values, mode)) {
     const value = values[field.name];
-    if (field.type === 'checkbox') payload[field.name] = Boolean(value);
+    if (field.clearable && mode === 'edit' && String(value ?? '').trim() === '') payload[field.name] = null;
+    else if (field.type === 'checkbox') payload[field.name] = Boolean(value);
     else if (field.type === 'days') payload[field.name] = value || [];
     else if (field.type === 'number' || field.numeric) {
       if (value === '' || value === null || value === undefined) continue;

@@ -8,6 +8,8 @@ const BUS_DETAILS = new URL("../migrations/006_bus_details.sql", import.meta.url
 const DESTINATIONS = new URL("../migrations/007_destinations.sql", import.meta.url);
 const TRIP_PLANS = new URL("../migrations/009_trip_plans.sql", import.meta.url);
 const OPERATIONS = new URL("../migrations/010_operations.sql", import.meta.url);
+const PAGE_BANNERS = new URL("../migrations/011_page_banners.sql", import.meta.url);
+const PAGE_BANNER_STARTERS = new URL("../migrations/012_page_banner_starters.sql", import.meta.url);
 
 // Tables created by an older, incompatible Tripzo schema, keyed by a column the app requires.
 const LEGACY_LAYOUT_CHECKS = [
@@ -653,6 +655,16 @@ async function migrate() {
   await runSqlFile(OPERATIONS);
   await addOperationsColumns();
   await pool.execute("INSERT IGNORE INTO schema_migrations (version) VALUES (?)", ["010_operations"]);
+
+  await runSqlFile(PAGE_BANNERS);
+  await addColumn("page_banners", "foreground_image", "VARCHAR(500) NULL AFTER background_image");
+  await addColumn("page_banners", "background_image_credit", "VARCHAR(255) NULL AFTER foreground_image");
+  await addColumn("page_banners", "background_image_source_url", "VARCHAR(1000) NULL AFTER background_image_credit");
+  await addIndex("page_banners", "idx_page_banners_schedule", "KEY idx_page_banners_schedule (is_active, start_at, end_at)");
+  await pool.execute("INSERT IGNORE INTO schema_migrations (version) VALUES (?)", ["011_page_banners"]);
+
+  await runSqlFile(PAGE_BANNER_STARTERS);
+  await pool.execute("INSERT IGNORE INTO schema_migrations (version) VALUES (?)", ["012_page_banner_starters"]);
   console.log("Tripzo database migrations complete.");
 }
 

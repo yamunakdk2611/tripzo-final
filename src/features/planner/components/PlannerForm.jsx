@@ -1,7 +1,7 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { ChevronDown, Sparkles } from 'lucide-react';
+import { ChevronDown, Route } from 'lucide-react';
 import { useState } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 
@@ -62,28 +62,28 @@ export function PlannerForm({ defaultValues = EMPTY_PLANNER_FORM, disabled = fal
             type="button"
             disabled={disabled}
             onClick={() => setValue('request', example, { shouldValidate: true })}
-            className="rounded-full bg-[#E8F4FD] px-3 py-1.5 text-left text-xs font-semibold text-[#012438] transition hover:bg-[#D3EAFB] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#0193E8]/25 disabled:opacity-50"
+            className="rounded-full bg-mist px-3 py-1.5 text-left text-xs font-semibold text-navy transition hover:bg-mist focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-leaf/25 disabled:opacity-50"
           >
             {example}
           </button>
         ))}
       </div>
 
-      <div className="rounded-2xl ring-1 ring-[#E2E8F0]">
+      <div className="rounded-2xl ring-1 ring-line">
         <button
           type="button"
           aria-expanded={showDetails}
           aria-controls="planner-details"
           onClick={() => setShowDetails((open) => !open)}
-          className="flex w-full items-center justify-between gap-3 rounded-2xl px-4 py-3 text-left text-sm font-extrabold text-[#012438] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#0193E8]/25"
+          className="flex w-full items-center justify-between gap-3 rounded-2xl px-4 py-3 text-left text-sm font-bold text-navy focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-leaf/25"
         >
           <span>
-            Trip details <span className="font-semibold text-[#17202A]/55">(optional, these override the description)</span>
+            Trip details <span className="font-semibold text-ink/55">(optional, these override the description)</span>
           </span>
           <ChevronDown className={cn('size-4 shrink-0 transition', showDetails && 'rotate-180')} aria-hidden="true" />
         </button>
 
-        <div id="planner-details" hidden={!showDetails} className="space-y-4 border-t border-[#E2E8F0] p-4">
+        <div id="planner-details" hidden={!showDetails} className="space-y-4 border-t border-line p-4">
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Starting from" error={errors.origin?.message} hint="Leave empty to start in Kathmandu.">
               <Input placeholder="Kathmandu" autoComplete="off" disabled={disabled} invalid={!!errors.origin} {...register('origin')} />
@@ -167,8 +167,8 @@ export function PlannerForm({ defaultValues = EMPTY_PLANNER_FORM, disabled = fal
             name="interests"
             render={({ field }) => (
               <fieldset>
-                <legend className="mb-1.5 text-[length:var(--tz-label-text,13px)] font-bold text-[#012438]">
-                  Interests <span className="font-semibold text-[#17202A]/55">(up to {PLANNER_LIMITS.maxInterests})</span>
+                <legend className="mb-1.5 text-[length:var(--tz-label-text,13px)] font-bold text-navy">
+                  Interests <span className="font-semibold text-ink/55">(up to {PLANNER_LIMITS.maxInterests})</span>
                 </legend>
                 <div className="flex flex-wrap gap-2">
                   {INTERESTS.map((interest) => {
@@ -184,8 +184,8 @@ export function PlannerForm({ defaultValues = EMPTY_PLANNER_FORM, disabled = fal
                           field.onChange(selected ? field.value.filter((value) => value !== interest.value) : [...field.value, interest.value])
                         }
                         className={cn(
-                          'rounded-full px-3.5 py-2 text-xs font-bold ring-1 transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#0193E8]/25 disabled:opacity-45',
-                          selected ? 'bg-[#012438] text-white ring-[#012438]' : 'bg-white text-[#012438] ring-[#E2E8F0] hover:bg-[#E8F4FD]',
+                          'rounded-full px-3.5 py-2 text-xs font-bold ring-1 transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-leaf/25 disabled:opacity-45',
+                          selected ? 'bg-navy text-white ring-navy' : 'bg-white text-navy ring-line hover:bg-mist',
                         )}
                       >
                         {interest.label}
@@ -194,7 +194,7 @@ export function PlannerForm({ defaultValues = EMPTY_PLANNER_FORM, disabled = fal
                   })}
                 </div>
                 {errors.interests ? (
-                  <span role="alert" className="mt-1.5 block text-xs font-semibold text-red-600">
+                  <span role="alert" className="mt-1.5 block text-xs font-semibold text-navy">
                     {errors.interests.message}
                   </span>
                 ) : null}
@@ -205,7 +205,7 @@ export function PlannerForm({ defaultValues = EMPTY_PLANNER_FORM, disabled = fal
       </div>
 
       <Button type="submit" variant="accent" size="lg" className="w-full sm:w-auto" disabled={disabled} loading={generating}>
-        <Sparkles /> {generating ? 'Planning your trip…' : 'Plan my trip'}
+        <Route /> {generating ? 'Planning your trip…' : 'Plan my trip'}
       </Button>
     </form>
   );

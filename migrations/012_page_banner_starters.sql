@@ -1,0 +1,35 @@
+-- 012: starter content for pages without an existing banner. Admin edits are never overwritten.
+
+INSERT IGNORE INTO page_banners
+  (page_key, title, subtitle, background_image, background_image_credit, background_image_source_url, button_text, button_link, is_active, display_order)
+VALUES
+  ('home', 'The World Is Calling', 'Discover new destinations and plan unforgettable journeys.',
+   '/images/destinations/mustang.jpg',
+   'Safalphotos · CC BY-SA 4.0 · Wikimedia Commons',
+   'https://commons.wikimedia.org/wiki/File:Lo_Manthang,_Upper_Mustang,_Nepal.jpg',
+   'Plan Your Dream Trip', '/planner', 1, 0),
+  ('flights', 'Your Next Journey Starts Here', 'Explore destinations and discover your next flight.',
+   '/images/destinations/everest-region.jpg',
+   'Chandra Chakradhar · CC BY-SA 4.0 · Wikimedia Commons',
+   'https://commons.wikimedia.org/wiki/File:Namche.jpg',
+   'Explore Flights', '/flights', 1, 0),
+  ('buses', 'Explore More, Travel Freely', 'Find convenient rides to your favourite destinations.',
+   '/images/buses/hero.jpg',
+   'Keshav Dahal · CC BY-SA 3.0',
+   'https://commons.wikimedia.org/wiki/File:Trishuli_River_Dhading.JPG',
+   'Search Buses', '/buses', 1, 0),
+  ('airport-taxi', 'Your Ride, Your Way', 'Book convenient airport transfers with ease.',
+   '/images/destinations/kathmandu.jpg',
+   'Bernard Gagnon · CC BY-SA 4.0 · Wikimedia Commons',
+   'https://commons.wikimedia.org/wiki/File:Boudhanath_stupa,_Kathmandu_01.jpg',
+   'Book a Taxi', '/taxi', 1, 0),
+  ('hotels', 'Find Your Perfect Stay', 'Discover comfortable stays and beautiful destinations.',
+   '/images/destinations/pokhara.jpg',
+   'Jean-Marie Hullot · CC BY 2.0 · Wikimedia Commons',
+   'https://commons.wikimedia.org/wiki/File:Phewa_Lake_in_Pokhara_(15715573565).jpg',
+   'Find a Stay', '/stays', 1, 0),
+  ('trip-planner', 'Your Journey, Your Way', 'Build your perfect travel itinerary.',
+   '/images/destinations/annapurna.jpg',
+   'Josep M. Gracia · CC BY-SA 4.0 · Wikimedia Commons',
+   'https://commons.wikimedia.org/wiki/File:ABC_-_South_face_of_Annapurna_I_from_Annapurna_Base_Camp,_Nepal,_2016.jpg',
+   'Start Planning', '/planner', 1, 0);

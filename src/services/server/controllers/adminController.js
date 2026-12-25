@@ -4,7 +4,7 @@ import User from "../models/User.js";
 import Admin from "../models/Admin.js";
 import HttpError from "../utils/HttpError.js";
 import createSlug, { buildUniqueSlug } from "../utils/createSlug.js";
-import AdminManagement, { intId } from "../models/AdminManagement.js";
+import AdminManagement, { intId, isImageAddress } from "../models/AdminManagement.js";
 import pool from "../db.js";
 import { assertLoginAllowed, clearLoginFailures, recordLoginFailure } from "../utils/loginLimiter.js";
 import { adminCancelBooking } from "../services/cancellations.js";
@@ -51,7 +51,7 @@ export const saveAirport = managementWrite(async req => {const id=req.params.id?
 export const deleteAirport = managementWrite(async req => {const id=entityId(req);const status=await AdminManagement.deleteAirport(id);await AdminManagement.audit(req.admin.id,req,"deactivate","airport",id,"Airport deactivated or deleted");return {status};});
 export const hotels = managementGet(req => AdminManagement.hotels({search:String(req.query.search||"").slice(0,100),status:String(req.query.status||"")}));
 export const hotel = managementGet(req => AdminManagement.hotel(entityId(req)));
-export const saveHotel = managementWrite(async req=>{const id=req.params.id?entityId(req):null;const saved=await AdminManagement.saveHotel(req.body||{},id);await AdminManagement.saveHotelPolicies(saved,req.body||{});await AdminManagement.audit(req.admin.id,req,id?"update":"create","hotel",saved,"Hotel saved");return{id:saved};},req=>req.params.id?200:201);
+export const saveHotel = managementWrite(async req=>{const id=req.params.id?entityId(req):null,body=req.body||{};/* Policies the request leaves out keep their stored values. */const policies=id?{...await AdminManagement.hotel(id),...body}:body;const saved=await AdminManagement.saveHotel(body,id);await AdminManagement.saveHotelPolicies(saved,policies);await AdminManagement.audit(req.admin.id,req,id?"update":"create","hotel",saved,"Hotel saved");return{id:saved};},req=>req.params.id?200:201);
 export const deleteHotel = managementWrite(async req=>{const id=entityId(req);await AdminManagement.deleteHotel(id);await AdminManagement.audit(req.admin.id,req,"deactivate","hotel",id,"Hotel deactivated");return{id};});
 export const rooms = managementGet(req=>AdminManagement.rooms(entityId({params:{id:req.params.hotelId}})));
 export const saveRoom = managementWrite(async req=>{const h=intId(req.params.hotelId),id=req.params.roomId?intId(req.params.roomId):null;if(!h|| (req.params.roomId&&!id))throw new HttpError(400,"Invalid hotel or room ID.");const saved=await AdminManagement.saveRoom(h,req.body||{},id);await AdminManagement.audit(req.admin.id,req,id?"update":"create","hotel_room",saved,"Hotel room saved");return{id:saved};},req=>req.params.roomId?200:201);
@@ -164,9 +164,7 @@ export async function saveAdminHotelContent(req, res, next) {
     if (images.length > 30 || amenities.length > 60 || nearbyPlaces.length > 100) throw new HttpError(400, "Too many hotel details in one request.");
     const normalizedImages = images.map((item, index) => {
       const url = String(item?.imageUrl || "").trim();
-      let parsed;
-      try { parsed = new URL(url); } catch { throw new HttpError(400, `Image ${index + 1} must use a valid URL.`); }
-      if (!["https:", "http:"].includes(parsed.protocol)) throw new HttpError(400, "Hotel images must use HTTP or HTTPS URLs.");
+      if (!isImageAddress(url)) throw new HttpError(400, `Image ${index + 1} must be an http(s) address or a /images/ path.`);
       return { imageUrl: url, altText: String(item?.altText || "").trim().slice(0, 255), sortOrder: index, isPrimary: Boolean(item?.isPrimary) };
     });
     if (normalizedImages.filter((item) => item.isPrimary).length > 1) throw new HttpError(400, "Choose only one primary image.");

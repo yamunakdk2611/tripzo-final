@@ -9,6 +9,7 @@ import { Container } from '@/components/common/Container';
 import { LoadingState, Notice, RequestErrorState } from '@/components/common/states';
 import { Button } from '@/components/ui/button';
 import { buttonVariants } from '@/components/ui/button-variants';
+import { CancelBookingDialog } from '@/features/account/components/CancelBookingDialog';
 import { AuthPanel } from '@/features/account/components/AuthForms';
 import { useCustomer } from '@/features/account/components/CustomerProvider';
 import { PaymentPanel } from '@/features/checkout/components/PaymentPanel';
@@ -40,6 +41,7 @@ export default function BookingStatusPage({ reference }) {
   const [updated, setUpdated] = useState(null);
   const paymentActions = useMemo(() => checkoutActions('flight', reference), [reference]);
   const verifying = useGatewayReturn(paymentActions.verify, setUpdated);
+  const [cancelling, setCancelling] = useState(false);
   const booking = updated || data;
   const holdLeft = useHoldCountdown(booking?.holdExpiresInSeconds ?? 0);
 
@@ -57,7 +59,7 @@ export default function BookingStatusPage({ reference }) {
 
   return (
     <Container className="max-w-4xl py-10 sm:py-14 print:py-0">
-      <h1 className="no-print text-3xl font-extrabold tracking-tight text-[#012438]">{confirmed ? 'Your flight itinerary' : 'Your flight booking'}</h1>
+      <h1 className="no-print text-3xl font-bold tracking-tight text-navy">{confirmed ? 'Your flight itinerary' : 'Your flight booking'}</h1>
       {booking && booking.status !== 'CANCELLED' ? (
         <BookingSteps steps={FLIGHT_STEPS} current={confirmed ? 4 : 3} className="no-print mt-5 max-w-2xl" />
       ) : null}
@@ -101,7 +103,7 @@ export default function BookingStatusPage({ reference }) {
                 {holdLeft > 0 ? (
                   <Notice tone="info" title="Booking saved, payment needed">
                     Your place in Tripzo’s demo allocation is held for{' '}
-                    <span className="font-extrabold tabular-nums">
+                    <span className="font-bold tabular-nums">
                       {Math.floor(holdLeft / 60)}:{String(holdLeft % 60).padStart(2, '0')}
                     </span>{' '}
                     more. The booking is confirmed only after the payment succeeds.
@@ -126,6 +128,11 @@ export default function BookingStatusPage({ reference }) {
               <Button variant="outline" onClick={() => window.print()}>
                 <Printer /> Print or save as PDF
               </Button>
+              {['PENDING_PAYMENT', 'CONFIRMED'].includes(booking.status) ? (
+                <Button variant="outline" onClick={() => setCancelling(true)}>
+                  Cancel booking
+                </Button>
+              ) : null}
               <Link href="/account" className={buttonVariants({ variant: 'ghost' })}>
                 My bookings
               </Link>
@@ -136,6 +143,18 @@ export default function BookingStatusPage({ reference }) {
           </>
         ) : null}
       </div>
+
+      <CancelBookingDialog
+        open={cancelling}
+        service="flight"
+        reference={reference}
+        onClose={() => setCancelling(false)}
+        onCancelled={() => {
+          setCancelling(false);
+          setUpdated(null);
+          reload();
+        }}
+      />
     </Container>
   );
 }

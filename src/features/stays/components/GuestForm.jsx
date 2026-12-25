@@ -57,15 +57,15 @@ export function GuestForm({ hotel, room, stay, customer, onReserved }) {
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-5">
-      <div className="rounded-2xl bg-[#E8F4FD] p-4 text-sm">
-        <p className="font-extrabold text-[#012438]">
+      <div className="rounded-2xl bg-mist p-4 text-sm">
+        <p className="font-bold text-navy">
           {hotel.name} · {room.roomName}
         </p>
-        <p className="mt-1 text-[#17202A]/70">
+        <p className="mt-1 text-ink/70">
           {formatDate(stay.checkIn)} → {formatDate(stay.checkOut)} · {pluralize(room.nights, 'night')} ·{' '}
           {pluralize(stay.rooms, 'room')} · {pluralize(stay.guests, 'guest')}
         </p>
-        <p className="mt-2 text-base font-extrabold text-[#012438]">{formatMoney(room.totalPrice, room.currency)}</p>
+        <p className="mt-2 text-base font-bold text-navy">{formatMoney(room.totalPrice, room.currency)}</p>
       </div>
 
       <Field label="Guest name" error={errors.guestName?.message}>

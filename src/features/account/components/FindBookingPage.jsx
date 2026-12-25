@@ -36,8 +36,8 @@ export default function FindBookingPage() {
 
   return (
     <Container className="max-w-xl py-14 sm:py-20">
-      <h1 className="text-3xl font-extrabold tracking-tight text-[#012438]">Find your booking</h1>
-      <p className="mt-2 text-[#17202A]/70">Enter the reference from your confirmation. It works for flights, hotels, taxis and buses. Flight itineraries and bus tickets open only after you sign in to the account that booked them.</p>
+      <h1 className="text-3xl font-bold tracking-tight text-navy">Find your booking</h1>
+      <p className="mt-2 text-ink/70">Enter the reference from your confirmation. It works for flights, hotels, taxis and buses. Bookings open only after you sign in to the account that booked them.</p>
       <form onSubmit={handleSubmit(onSubmit)} className="mt-8 space-y-4" noValidate>
         <Field label="Booking reference" error={errors.reference?.message}>
           <Input

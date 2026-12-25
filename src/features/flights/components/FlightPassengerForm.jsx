@@ -140,11 +140,11 @@ export function FlightPassengerForm({ party, travelDate, lastDate, international
 
   return (
     <form onSubmit={handleSubmit(submit)} noValidate className="space-y-6">
-      <section className="rounded-3xl bg-white p-5 ring-1 ring-[#E2E8F0] sm:p-6" aria-labelledby="contact-title">
-        <h2 id="contact-title" className="text-lg font-extrabold text-[#012438]">
+      <section className="rounded-2xl bg-white p-5 ring-1 ring-line sm:p-6" aria-labelledby="contact-title">
+        <h2 id="contact-title" className="text-lg font-bold text-navy">
           Contact details
         </h2>
-        <p className="mt-1 text-sm text-[#17202A]/65">For booking updates. Use an email and phone you can reach while travelling.</p>
+        <p className="mt-1 text-sm text-ink/65">For booking updates. Use an email and phone you can reach while travelling.</p>
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <Field label="Email" error={errors.contactEmail?.message}>
             <Input type="email" autoComplete="email" invalid={!!errors.contactEmail} {...register('contactEmail')} />
@@ -173,11 +173,11 @@ export function FlightPassengerForm({ party, travelDate, lastDate, international
         const path = (key) => `passengers.${index}.${key}`;
         const title = `${PASSENGER_LABELS[passenger.type]} ${counters[passenger.type]}`;
         return (
-          <fieldset key={index} className="rounded-3xl bg-white p-5 ring-1 ring-[#E2E8F0] sm:p-6">
+          <fieldset key={index} className="rounded-2xl bg-white p-5 ring-1 ring-line sm:p-6">
             <legend className="sr-only">{title}</legend>
-            <p aria-hidden="true" className="text-lg font-extrabold text-[#012438]">
+            <p aria-hidden="true" className="text-lg font-bold text-navy">
               {title}
-              {passenger.type === 'INFANT' ? <span className="ml-2 text-sm font-semibold text-[#17202A]/60">on an adult’s lap</span> : null}
+              {passenger.type === 'INFANT' ? <span className="ml-2 text-sm font-semibold text-ink/60">on an adult’s lap</span> : null}
             </p>
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
               <Field label="First and middle names" error={fieldErrors?.firstName?.message}>

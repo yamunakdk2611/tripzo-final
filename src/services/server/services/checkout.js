@@ -8,6 +8,7 @@ import HotelReservation from "../models/HotelReservation.js";
 import Notification from "../models/Notification.js";
 import PaymentTransaction, { newTransactionReference } from "../models/PaymentTransaction.js";
 import TaxiBooking from "../models/TaxiBooking.js";
+import { refundLatePayment } from "./refunds.js";
 import { afterRidePaid } from "./taxiDispatch.js";
 import {
   PROVIDERS,
@@ -156,26 +157,39 @@ function ledgerAdapter({ type, table, label, pattern, basePath, totalColumn, due
       await inTransaction(async (connection) => {
         const booking = await lock(connection, reference);
         const ledger = await lockLedger(connection, booking.id);
-        if (ledger?.paymentStatus === "SUCCESS") {
+        if (["SUCCESS", "REFUND_PENDING", "REFUNDED"].includes(ledger?.paymentStatus)) {
           outcome = "paid";
           return;
         }
         if (!ledger || ledger.provider !== provider || ledger.transactionReference !== transactionReference) {
           throw new HttpError(409, "A newer payment attempt replaced this one. Check the booking and try again.");
         }
+        // Why a payment can't be used: the booking was cancelled, or its hold expired and the place was resold.
+        let unusable = null;
         if (outcome === "paid") {
+          if (booking.status === "CANCELLED") unusable = "This booking was cancelled before the payment completed.";
+          else if (beforePay && isPayable(booking)) {
+            try {
+              await beforePay(connection, booking);
+            } catch (error) {
+              if (!(error instanceof HttpError)) throw error;
+              unusable = error.message;
+            }
+          }
+          // Nothing was charged in the simulation, so it is simply refused; a gateway payment has to be refunded.
+          if (unusable && provider === "simulated") throw new HttpError(409, unusable);
           await connection.execute(
             "UPDATE service_payments SET payment_status = 'SUCCESS', transaction_reference = ? WHERE booking_type = ? AND booking_id = ?",
             [gatewayReference, type, booking.id],
           );
-          await onPaid(connection, booking, Number(ledger.amount));
+          if (!unusable) await onPaid(connection, booking, Number(ledger.amount));
         } else if (LEDGER_STATUS[outcome] && ledger.paymentStatus === "PENDING") {
           await connection.execute("UPDATE service_payments SET payment_status = ? WHERE booking_type = ? AND booking_id = ?", [LEDGER_STATUS[outcome], type, booking.id]);
           if (outcome === "failed") {
             await connection.execute(`UPDATE ${table} SET payment_status = 'FAILED' WHERE id = ? AND payment_status = 'PENDING'`, [booking.id]);
           }
         }
-        if (LEDGER_STATUS[outcome]) {
+        if (outcome === "paid" || (LEDGER_STATUS[outcome] && ledger.paymentStatus === "PENDING")) {
           await PaymentTransaction.settle(connection, {
             bookingType: type,
             bookingId: booking.id,
@@ -185,7 +199,23 @@ function ledgerAdapter({ type, table, label, pattern, basePath, totalColumn, due
             finalReference: outcome === "paid" && provider !== "simulated" ? gatewayReference : null,
             reason,
           });
-          await notifyPayment(connection, { userId: booking.userId, outcome, label, reference, basePath, amount: ledger.amount, currency: booking.currency });
+          if (unusable) {
+            if (booking.status !== "CANCELLED") {
+              await connection.execute(`UPDATE ${table} SET status = 'CANCELLED', cancelled_at = NOW(), cancel_reason = ? WHERE id = ?`, [unusable.slice(0, 255), booking.id]);
+            }
+            if (type === "hotel") await connection.execute("UPDATE hotel_reservations SET amount_paid = ? WHERE id = ?", [ledger.amount, booking.id]);
+            await refundLatePayment(connection, {
+              bookingType: type,
+              bookingId: booking.id,
+              bookingReference: booking.reference,
+              userId: booking.userId,
+              amount: Number(ledger.amount),
+              currency: booking.currency,
+              reason: unusable,
+            });
+          } else {
+            await notifyPayment(connection, { userId: booking.userId, outcome, label, reference, basePath, amount: ledger.amount, currency: booking.currency });
+          }
         }
       });
       return { outcome, booking: await load(reference) };
@@ -233,7 +263,7 @@ const ADAPTERS = {
     async onPaid(connection, booking, amount) {
       const fullyPaid = amount >= booking.total - 0.005;
       await connection.execute(
-        "UPDATE hotel_reservations SET status = 'CONFIRMED', amount_paid = ?, payment_status = ? WHERE id = ?",
+        "UPDATE hotel_reservations SET status = IF(status = 'PENDING', 'CONFIRMED', status), amount_paid = ?, payment_status = ? WHERE id = ?",
         [amount, fullyPaid ? "PAID" : "PARTIALLY_PAID", booking.id],
       );
     },
@@ -268,7 +298,7 @@ const ADAPTERS = {
     load: (reference) => BusBooking.getByReference(reference),
     beforePay: (connection, booking) => BusBooking.assertSeatsStillHeld(connection, booking.id),
     async onPaid(connection, booking) {
-      await connection.execute("UPDATE bus_bookings SET status = 'CONFIRMED', payment_status = 'PAID' WHERE id = ?", [booking.id]);
+      await connection.execute("UPDATE bus_bookings SET status = IF(status = 'PENDING', 'CONFIRMED', status), payment_status = 'PAID' WHERE id = ?", [booking.id]);
     },
   }),
 };

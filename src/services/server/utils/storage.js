@@ -11,7 +11,7 @@ import HttpError from "./HttpError.js";
  */
 
 const ROOT = path.join(process.cwd(), "storage", "uploads");
-const AREAS = new Set(["driver-documents", "support"]);
+const AREAS = new Set(["driver-documents", "support", "banners"]);
 export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 
 const SIGNATURES = [

@@ -36,12 +36,16 @@ const PaymentTransaction = {
     return reference;
   },
 
-  /** Closes the pending attempt a gateway (or the simulation) answered: SUCCESS, FAILED or CANCELLED. */
+  /**
+   * Closes the attempt a gateway (or the simulation) answered: SUCCESS, FAILED or CANCELLED. A gateway can still
+   * complete an attempt that was closed when its booking was cancelled; that money must show as received.
+   */
   async settle(connection, { bookingType, bookingId, provider, attemptReference, status, finalReference = null, reason = null }) {
     await connection.execute(
       `UPDATE payment_transactions
        SET status = ?, failure_reason = ?, gateway_reference = COALESCE(?, gateway_reference), completed_at = NOW()
-       WHERE booking_type = ? AND booking_id = ? AND provider = ? AND gateway_reference = ? AND transaction_type = 'payment' AND status = 'PENDING'`,
+       WHERE booking_type = ? AND booking_id = ? AND provider = ? AND gateway_reference = ? AND transaction_type = 'payment'
+         AND status IN ('PENDING'${status === "SUCCESS" ? ", 'CANCELLED'" : ""})`,
       [status, reason, finalReference, bookingType, bookingId, provider, attemptReference],
     );
   },

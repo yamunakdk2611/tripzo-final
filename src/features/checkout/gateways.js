@@ -2,16 +2,19 @@ export const GATEWAYS = {
   esewa: {
     name: 'eSewa',
     blurb: 'Pay from an eSewa wallet',
-    dot: 'bg-[#41A124]',
+    dot: 'bg-leaf',
     testLogin: 'Test eSewa ID 9711111111, password Nepal@123, token 123456.',
   },
   khalti: {
     name: 'Khalti',
     blurb: 'Pay from a Khalti wallet',
-    dot: 'bg-[#5C2D91]',
+    dot: 'bg-navy',
     testLogin: 'Test Khalti ID 9800000001, MPIN 1111, OTP 987654.',
   },
 };
+
+/** A payment can complete after its booking was cancelled or its hold ran out; the server then opens a full refund. */
+export const REFUND_MESSAGE = 'Your payment arrived after this booking had ended, so the booking is cancelled and a full refund was requested.';
 
 /** eSewa ePay takes a signed form POST, so the browser submits one built from the server's fields. */
 export function submitEsewaForm(action, fields) {

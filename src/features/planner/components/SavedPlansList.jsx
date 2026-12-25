@@ -32,19 +32,19 @@ export function SavedPlansList({ emptyAction = null }) {
         <li key={plan.id}>
           <Link
             href={`/planner/${plan.id}`}
-            className="flex h-full flex-col rounded-2xl bg-white p-4 ring-1 ring-[#E2E8F0] transition hover:ring-[#0193E8] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#0193E8]/25"
+            className="flex h-full flex-col rounded-2xl bg-white p-4 ring-1 ring-line transition hover:ring-leaf focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-leaf/25"
           >
-            <span className="font-extrabold text-[#012438]">{plan.title}</span>
-            <span className="mt-1 text-sm text-[#17202A]/65">
+            <span className="font-bold text-navy">{plan.title}</span>
+            <span className="mt-1 text-sm text-ink/65">
               {plan.origin} → {plan.destination} · {plan.days} day{plan.days === 1 ? '' : 's'}
             </span>
             <span className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm">
-              <span className="inline-flex items-center gap-1.5 text-[#17202A]/65">
+              <span className="inline-flex items-center gap-1.5 text-ink/65">
                 <CalendarDays className="size-3.5" aria-hidden="true" />
                 {plan.startDate ? formatDate(plan.startDate) : 'No dates set'}
               </span>
               {plan.estimatedTotal !== null ? (
-                <span className="font-bold text-[#012438]">≈ {formatMoney(plan.estimatedTotal, plan.currency)}</span>
+                <span className="font-bold text-navy">≈ {formatMoney(plan.estimatedTotal, plan.currency)}</span>
               ) : null}
             </span>
           </Link>

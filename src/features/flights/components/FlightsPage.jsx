@@ -1,18 +1,26 @@
 'use client';
 
-import { ArrowLeft, ArrowRight, BadgeCheck, ClipboardList, CreditCard, MapPinned, Plane, RefreshCcw, Search, ShieldCheck } from 'lucide-react';
-import Image from 'next/image';
+import {
+  ArrowLeft,
+  ArrowRight,
+  BadgeCheck,
+  MapPinned,
+  Plane,
+  RefreshCcw,
+  ShieldCheck,
+} from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { Carousel } from '@/components/common/Carousel';
 import { Container } from '@/components/common/Container';
-import { FeatureStrip } from '@/components/common/FeatureStrip';
-import { HowItWorks } from '@/components/common/HowItWorks';
+import { HeroPanel, PageHero } from '@/components/common/PageHero';
+import { WhyTripzo } from '@/components/common/WhyTripzo';
 import { SectionHeading } from '@/components/common/SectionHeading';
 import { EmptyState, ErrorState, LoadingState, Notice } from '@/components/common/states';
 import { Button } from '@/components/ui/button';
+import { PageBanner } from '@/features/content/components/PageBanner';
 import { AirlineMark } from '@/features/flights/components/AirlineMark';
 import { BookingSteps } from '@/features/flights/components/BookingSteps';
 import { FlightResults } from '@/features/flights/components/FlightResults';
@@ -21,6 +29,7 @@ import { useAirports } from '@/features/flights/hooks/useAirports';
 import { useFlightSearch } from '@/features/flights/hooks/useFlightSearch';
 import { CABIN_LABELS, FLIGHT_STEPS, partyFromParams, partyLabel } from '@/features/flights/lib/display';
 import { formatDate, formatMoney, isIsoDate, pluralize, todayInNepal } from '@/lib/format';
+import { PHOTOS } from '@/lib/photo-credits';
 import { errorMessage } from '@/services/api';
 
 const isValidQuery = ({ from, to, date, tripType, returnDate }) =>
@@ -38,34 +47,26 @@ const FEATURES = [
   { icon: ShieldCheck, title: 'eSewa & Khalti', text: 'Test payments only; not an airline ticket' },
 ];
 
-const STEPS = [
-  { icon: Search, title: 'Search', text: 'Choose one way or round trip, the airports, dates and travellers.' },
-  { icon: Plane, title: 'Pick a fare', text: 'Compare cabins, baggage and cancellation rules for each flight.' },
-  { icon: ClipboardList, title: 'Passengers', text: 'Enter each traveller as on their ID or passport, then review.' },
-  { icon: CreditCard, title: 'Pay', text: 'Sign in and pay in the eSewa or Khalti test environment for your itinerary.' },
-];
-
 function DestinationCard({ airport, from }) {
   const query = new URLSearchParams({ ...(from && from !== airport.iata_code ? { from } : {}), to: airport.iata_code });
 
   return (
     <Link
       href={`/flights?${query}`}
-      className="group flex h-full flex-col overflow-hidden rounded-3xl bg-white shadow-[0_20px_50px_-36px_rgba(1,36,56,0.6)] ring-1 ring-[#E2E8F0] transition hover:-translate-y-0.5 hover:ring-[#0193E8]"
+      className="group flex h-full flex-col overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-line transition hover:ring-leaf"
     >
-      <span className="relative flex h-36 items-end overflow-hidden bg-[linear-gradient(150deg,#012438_0%,#0193E8_100%)] p-4 text-white">
-        <Plane aria-hidden="true" className="absolute -right-4 -top-3 size-28 rotate-12 text-white/10" strokeWidth={1.4} />
-        <span className="absolute left-4 top-4 rounded-full bg-white/15 px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wide">
+      <span className="relative flex h-28 items-end overflow-hidden bg-navy p-4 text-white">
+        <span className="absolute left-4 top-4 rounded-full bg-white/15 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide">
           {airport.country_code}
         </span>
-        <span className="text-4xl font-extrabold tracking-tight">{airport.iata_code}</span>
+        <span className="text-4xl font-bold tracking-tight">{airport.iata_code}</span>
       </span>
       <span className="flex flex-1 flex-col p-4">
-        <span className="text-base font-extrabold text-[#012438]">Fly to {airport.city}</span>
-        <span className="mt-1 text-sm leading-snug text-[#17202A]/60">{airport.airport_name}</span>
-        <span className="mt-auto flex items-center justify-between gap-3 pt-4 text-sm font-extrabold text-[#0193E8]">
+        <span className="text-xl font-bold text-navy">Fly to {airport.city}</span>
+        <span className="mb-4 mt-1 text-base leading-snug text-ink/60">{airport.airport_name}</span>
+        <span className="mt-auto flex items-center justify-between gap-3 border-t border-line pt-3 text-base font-bold text-leaf-strong">
           Search flights
-          <span className="flex size-9 items-center justify-center rounded-full bg-[#012438] text-white transition group-hover:bg-tz-accent">
+          <span className="flex size-9 items-center justify-center rounded-full bg-navy text-white transition group-hover:bg-leaf">
             <ArrowRight className="size-4" aria-hidden="true" />
           </span>
         </span>
@@ -77,14 +78,14 @@ function DestinationCard({ airport, from }) {
 function SelectedOutbound({ selection, onChange }) {
   const { flight, fare } = selection;
   return (
-    <div className="flex flex-wrap items-center gap-4 rounded-3xl bg-white p-4 ring-2 ring-[#0193E8] sm:p-5">
+    <div className="flex flex-wrap items-center gap-4 rounded-2xl bg-white p-4 ring-2 ring-leaf sm:p-5">
       <AirlineMark name={flight.airline} code={flight.airlineCode} logo={flight.airlineLogo} />
       <div className="min-w-0 flex-1">
-        <p className="text-xs font-extrabold uppercase tracking-wide text-[#0274B8]">Outbound chosen</p>
-        <p className="font-extrabold text-[#012438]">
+        <p className="text-xs font-bold uppercase tracking-wide text-leaf-strong">Outbound chosen</p>
+        <p className="font-bold text-navy">
           {flight.fromCode} → {flight.toCode} · {formatDate(flight.travelDate)} · {flight.dep}–{flight.arr}
         </p>
-        <p className="text-sm text-[#17202A]/65">
+        <p className="text-sm text-ink/65">
           {flight.airline} {flight.flightNumber} · {CABIN_LABELS[fare.cabinClass]} {fare.fareType} · {formatMoney(fare.price, fare.currency)} per adult
         </p>
       </div>
@@ -180,35 +181,29 @@ function FlightsContent() {
 
   return (
     <>
-      <section className="relative isolate overflow-hidden bg-[#012438] text-white">
-        <Image src="/images/flights/hero.jpg" alt="" fill priority sizes="100vw" className="-z-20 object-cover object-[70%_40%]" />
-        <div aria-hidden="true" className="absolute inset-0 -z-10 bg-[linear-gradient(100deg,rgba(1,36,56,0.92)_0%,rgba(1,36,56,0.7)_50%,rgba(1,36,56,0.2)_100%)]" />
-        <Container className="pb-64 pt-24 sm:pt-32 lg:pb-72 lg:pt-40">
-          <p className="inline-flex items-center gap-2 rounded-full bg-white/12 px-3 py-1.5 text-[11px] font-extrabold uppercase tracking-[0.14em] text-[#C3DCEB]">
-            <Plane className="size-3" aria-hidden="true" /> One way &amp; round trip
-          </p>
-          <h1 className="mt-5 max-w-2xl text-3xl font-extrabold leading-[1.05] tracking-tight sm:text-4xl lg:text-5xl">Find Your Next Flight</h1>
-          <p className="mt-5 max-w-xl text-sm leading-relaxed text-[#C3DCEB] sm:text-base">
-            Schedules come from published timetables or Tripzo’s admins, and only verified fares can be booked. Tripzo doesn’t see live airline seat
-            availability, and a booking here is a demo reservation, not an airline ticket.
-          </p>
-        </Container>
-      </section>
+      <PageHero
+        photo={PHOTOS.flightsHero}
+        eyebrow="One way & round trip"
+        title="Find Your Next Flight"
+        description="Schedules come from published timetables or Tripzo’s admins, and only verified fares can be booked."
+        note="Tripzo doesn’t see live airline seat availability, and a booking here is a demo reservation, not an airline ticket."
+      >
+        <HeroPanel features={FEATURES}>
+          {airportsLoading ? <LoadingState rows={1} /> : null}
+          {airportsError ? <ErrorState message={errorMessage(airportsError)} onRetry={reload} /> : null}
+          {!airportsLoading && !airportsError ? (
+            <FlightSearchForm
+              key={`${initial.from}-${initial.to}-${initial.tripType}`}
+              airports={airports}
+              defaultValues={initial}
+              searching={searching}
+              onSearch={runSearch}
+            />
+          ) : null}
+        </HeroPanel>
+      </PageHero>
 
-      <Container className="relative z-10 -mt-52 lg:-mt-60">
-        {airportsLoading ? <LoadingState rows={1} className="rounded-3xl bg-white p-4" /> : null}
-        {airportsError ? <ErrorState message={errorMessage(airportsError)} onRetry={reload} /> : null}
-        {!airportsLoading && !airportsError ? (
-          <FlightSearchForm
-            key={`${initial.from}-${initial.to}-${initial.tripType}`}
-            airports={airports}
-            defaultValues={initial}
-            searching={searching}
-            onSearch={runSearch}
-          />
-        ) : null}
-        <FeatureStrip items={FEATURES} className="mt-6" />
-      </Container>
+      <PageBanner pageKey="flights" />
 
       {outboundSearch.schedules.status !== 'idle' ? (
         <Container as="section" aria-label="Search results" className="space-y-5 pt-12">
@@ -236,10 +231,10 @@ function FlightsContent() {
 
           {outbound ? (
             <div className="space-y-5 pt-6">
-              <h2 ref={returnHeading} className="scroll-mt-24 text-2xl font-extrabold tracking-tight text-[#012438]">
+              <h2 ref={returnHeading} className="scroll-mt-24 text-2xl font-bold tracking-tight text-navy">
                 2. Return: {query.to} → {query.from}
               </h2>
-              <p className="-mt-3 text-sm text-[#17202A]/65">
+              <p className="-mt-3 text-sm text-ink/65">
                 {formatDate(query.returnDate)} · {CABIN_LABELS[outbound.fare.cabinClass]} fares, to match your outbound flight
               </p>
               {returnSearch.schedules.status === 'loading' ? <LoadingState rows={2} label="Searching return flights" /> : null}
@@ -267,14 +262,14 @@ function FlightsContent() {
       ) : null}
 
       {airports.length ? (
-        <Container as="section" aria-labelledby="flight-destinations-title" className="pt-16 sm:pt-20">
+        <Container as="section" aria-labelledby="flight-destinations-title" className="pt-12 sm:pt-14">
           <SectionHeading
             title={<span id="flight-destinations-title">Popular Flight Destinations</span>}
             description="Airports you can fly to with Tripzo. Pick one to start a search."
           />
           <Carousel
             label="Flight destinations"
-            className="mt-8"
+            className="mt-6"
             itemClassName="w-[78%] min-[480px]:w-[calc(50%-0.625rem)] md:w-[calc(33.333%-0.834rem)] lg:w-[calc(25%-0.9375rem)]"
           >
             {airports.map((airport) => (
@@ -284,9 +279,7 @@ function FlightsContent() {
         </Container>
       ) : null}
 
-      <Container>
-        <HowItWorks title="How It Works" description="From search to a printable itinerary in four steps." steps={STEPS} />
-      </Container>
+      <WhyTripzo />
     </>
   );
 }

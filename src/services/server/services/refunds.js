@@ -72,6 +72,22 @@ export async function openRefundRequest(connection, { bookingType, bookingId, bo
   return { refundReference, refundAmount: amount };
 }
 
+/** A gateway payment that arrived for a booking that can no longer be used: the whole amount goes to a refund request. */
+export async function refundLatePayment(connection, { bookingType, bookingId, bookingReference, userId, amount, currency, reason }) {
+  return openRefundRequest(connection, {
+    bookingType,
+    bookingId,
+    bookingReference,
+    userId,
+    paidAmount: amount,
+    refundAmount: amount,
+    currency,
+    reason,
+    policyNote: "The payment arrived after the booking had ended, so it is refunded in full.",
+    requestedBy: "system",
+  });
+}
+
 /** Approve or reject a pending refund request. Returns the updated request. */
 export async function decideRefund(adminId, refundId, { decision, note }) {
   if (!["approve", "reject"].includes(decision)) throw new HttpError(400, "Choose approve or reject.");

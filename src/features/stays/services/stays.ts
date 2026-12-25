@@ -11,8 +11,12 @@ import type {
 } from '@/types/api';
 
 export const staysService = {
-  hotels: async (): Promise<HotelSummary[]> =>
-    (await api.get<ApiData<HotelSummary[]>>(endpoints.hotels.list)).data,
+  hotels: async (query: Record<string, string | number | boolean | null | undefined> = {}): Promise<HotelSummary[]> =>
+    (
+      await api.get<ApiData<HotelSummary[]>>(endpoints.hotels.list, {
+        query,
+      })
+    ).data,
   hotel: async (slugOrId: string | number): Promise<HotelDetails> =>
     (await api.get<ApiData<HotelDetails>>(endpoints.hotels.bySlugOrId(slugOrId))).data,
   availability: async (

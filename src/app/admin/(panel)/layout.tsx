@@ -16,12 +16,12 @@ export default async function PanelLayout({ children }: Readonly<{ children: Rea
     const authConfig = session.reason === 'auth-config';
     return (
       <main className="mx-auto flex min-h-screen max-w-xl flex-col justify-center px-6">
-        <h1 className="text-2xl font-extrabold text-[#012438]">
+        <h1 className="text-2xl font-bold text-navy">
           {authConfig ? 'Admin sign-in is not configured' : 'Tripzo cannot reach MySQL'}
         </h1>
-        <p className="mt-2 text-[#17202A]/70">
+        <p className="mt-2 text-ink/70">
           {authConfig ? 'Set ADMIN_JWT_SECRET (32+ characters) in ' : 'Check the MySQL connection settings in '}
-          <code className="rounded bg-[#E8F4FD] px-1.5 py-0.5 text-sm">.env.local</code>, restart the server, then reload this page.
+          <code className="rounded bg-mist px-1.5 py-0.5 text-sm">.env.local</code>, restart the server, then reload this page.
         </p>
       </main>
     );

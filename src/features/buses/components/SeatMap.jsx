@@ -5,10 +5,10 @@ import { Armchair, CircleUserRound } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 const STATE_STYLES = {
-  available: 'bg-white text-[#012438] ring-[#94A3B8] hover:bg-[#E8F4FD] hover:ring-[#0193E8]',
-  selected: 'bg-tz-accent text-white ring-tz-accent-strong',
-  booked: 'cursor-not-allowed bg-slate-200 text-slate-400 ring-slate-300',
-  reserved: 'cursor-not-allowed bg-amber-100 text-amber-700 ring-amber-300',
+  available: 'bg-white text-navy ring-haze hover:bg-mist hover:ring-leaf',
+  selected: 'bg-leaf text-white ring-leaf-strong',
+  booked: 'cursor-not-allowed bg-haze text-navy/50 ring-haze',
+  reserved: 'cursor-not-allowed border border-dashed border-leaf bg-white text-navy/60 ring-transparent',
 };
 
 const STATE_LABELS = { available: 'available', selected: 'selected', booked: 'booked', reserved: 'reserved by the operator' };
@@ -23,7 +23,7 @@ function Seat({ label, state, onToggle }) {
       aria-pressed={state === 'selected'}
       aria-label={`Seat ${label}, ${STATE_LABELS[state]}`}
       className={cn(
-        'flex size-10 flex-col items-center justify-center rounded-lg text-[10px] font-extrabold ring-1 transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#0193E8]/40 sm:size-11',
+        'flex size-10 flex-col items-center justify-center rounded-lg text-[10px] font-bold ring-1 transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-leaf/40 sm:size-11',
         STATE_STYLES[state],
       )}
     >
@@ -67,14 +67,14 @@ export function SeatMap({ layout, reservedSeats, occupiedSeats, selected, maxSea
 
   return (
     <div>
-      <ul className="mb-4 flex flex-wrap gap-x-4 gap-y-2 text-xs font-semibold text-[#17202A]/70" aria-label="Seat legend">
+      <ul className="mb-4 flex flex-wrap gap-x-4 gap-y-2 text-xs font-semibold text-ink/70" aria-label="Seat legend">
         <LegendItem state="available" label="Available" />
         <LegendItem state="selected" label="Your seats" />
         <LegendItem state="booked" label="Booked" />
         <LegendItem state="reserved" label="Reserved" />
       </ul>
-      <div className="mx-auto w-fit rounded-[2rem] bg-[#F7F9FB] p-4 ring-1 ring-[#E2E8F0] sm:p-5" role="group" aria-label="Seat plan, front of the vehicle at the top">
-        <div className="mb-4 flex items-center justify-between border-b border-dashed border-[#CBD5E1] pb-3 text-xs font-bold text-[#17202A]/55">
+      <div className="mx-auto w-fit rounded-2xl bg-paper p-4 ring-1 ring-line sm:p-5" role="group" aria-label="Seat plan, front of the vehicle at the top">
+        <div className="mb-4 flex items-center justify-between border-b border-dashed border-line pb-3 text-xs font-bold text-ink/55">
           <span>Front</span>
           <span className="flex items-center gap-1">
             <CircleUserRound className="size-5" aria-hidden="true" /> Driver
@@ -89,7 +89,7 @@ export function SeatMap({ layout, reservedSeats, occupiedSeats, selected, maxSea
             ) : (
               <div key={row.row} className="flex items-center gap-2">
                 <div className="flex gap-2">{row.left.map(seat)}</div>
-                <span aria-hidden="true" className="w-6 text-center text-[10px] font-bold text-[#17202A]/35 sm:w-8">
+                <span aria-hidden="true" className="w-6 text-center text-[10px] font-bold text-ink/35 sm:w-8">
                   {row.row}
                 </span>
                 <div className="flex gap-2">{row.right.map(seat)}</div>

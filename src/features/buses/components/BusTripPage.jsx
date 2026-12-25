@@ -30,17 +30,17 @@ const STAGE_INDEX = { seats: 0, details: 1, review: 2 };
 function TripSummary({ trip, seats, boarding, dropping, pricing }) {
   const totals = priceTotals(trip.fare * seats.length, pricing);
   return (
-    <aside className="space-y-4 rounded-3xl bg-white p-5 ring-1 ring-[#E2E8F0] sm:p-6 lg:sticky lg:top-24">
+    <aside className="space-y-4 rounded-2xl bg-white p-5 ring-1 ring-line sm:p-6 lg:sticky lg:top-24">
       <div>
         <div className="flex flex-wrap items-center gap-2">
-          <p className="font-extrabold text-[#012438]">{trip.operator}</p>
+          <p className="font-bold text-navy">{trip.operator}</p>
           <VehicleBadge category={trip.vehicleCategory} />
         </div>
-        <p className="text-sm text-[#17202A]/65">
+        <p className="text-sm text-ink/65">
           {trip.busType} · {trip.busNumber}
         </p>
       </div>
-      <dl className="divide-y divide-[#E2E8F0]">
+      <dl className="divide-y divide-line">
         <DetailRow label="Route">
           {trip.fromCity} → {trip.toCity}
         </DetailRow>
@@ -59,11 +59,11 @@ function TripSummary({ trip, seats, boarding, dropping, pricing }) {
         {totals.tax ? <DetailRow label="Tax">{formatMoney(totals.tax, trip.currency)}</DetailRow> : null}
         {totals.serviceFee ? <DetailRow label="Service fee">{formatMoney(totals.serviceFee, trip.currency)}</DetailRow> : null}
       </dl>
-      <div className="flex items-baseline justify-between border-t border-[#E2E8F0] pt-4">
-        <span className="font-bold text-[#17202A]/70">Total</span>
-        <span className="text-2xl font-extrabold text-[#012438]">{formatMoney(totals.total, trip.currency)}</span>
+      <div className="flex items-baseline justify-between border-t border-line pt-4">
+        <span className="font-bold text-ink/70">Total</span>
+        <span className="text-2xl font-bold text-navy">{formatMoney(totals.total, trip.currency)}</span>
       </div>
-      <p className="text-xs text-[#17202A]/55">The server recalculates the total when you book.</p>
+      <p className="text-xs text-ink/55">The server recalculates the total when you book.</p>
     </aside>
   );
 }
@@ -136,7 +136,7 @@ export default function BusTripPage({ scheduleId, passengers: wanted }) {
 
   return (
     <Container className="py-8 sm:py-12">
-      <Link href="/buses" className="no-print inline-flex items-center gap-1.5 text-sm font-bold text-[#0193E8]">
+      <Link href="/buses" className="no-print inline-flex items-center gap-1.5 text-sm font-bold text-leaf">
         <ArrowLeft className="size-4" aria-hidden="true" /> Back to search
       </Link>
 
@@ -156,10 +156,10 @@ export default function BusTripPage({ scheduleId, passengers: wanted }) {
         <>
           <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
             <div>
-              <h1 className="text-2xl font-extrabold tracking-tight text-[#012438] sm:text-3xl">
+              <h1 className="text-2xl font-bold tracking-tight text-navy sm:text-3xl">
                 {trip.fromCity} → {trip.toCity}
               </h1>
-              <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-[#17202A]/65">
+              <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink/65">
                 <span>{formatDate(trip.departureAt.slice(0, 10))}</span>
                 <span className="inline-flex items-center gap-1">
                   <Clock className="size-3.5" aria-hidden="true" /> {timeOf(trip.departureAt)} – {timeOf(trip.arrivalAt)} ({formatDuration(trip.durationMinutes)})
@@ -182,11 +182,11 @@ export default function BusTripPage({ scheduleId, passengers: wanted }) {
               <div className="min-w-0 space-y-6">
                 {stage === 'seats' ? (
                   <>
-                    <section className="rounded-3xl bg-white p-5 ring-1 ring-[#E2E8F0] sm:p-6" aria-labelledby="seat-title">
-                      <h2 id="seat-title" className="text-lg font-extrabold text-[#012438]">
+                    <section className="rounded-2xl bg-white p-5 ring-1 ring-line sm:p-6" aria-labelledby="seat-title">
+                      <h2 id="seat-title" className="text-lg font-bold text-navy">
                         Choose {pluralize(target, 'seat')}
                       </h2>
-                      <p className="mb-5 mt-1 text-sm text-[#17202A]/65">
+                      <p className="mb-5 mt-1 text-sm text-ink/65">
                         You can pick up to {MAX_BUS_PASSENGERS} seats. Selected {seats.length} of {target}.
                       </p>
                       <SeatMap
@@ -200,11 +200,11 @@ export default function BusTripPage({ scheduleId, passengers: wanted }) {
                     </section>
 
                     {trip.points.boarding.length || trip.points.dropping.length ? (
-                      <section className="rounded-3xl bg-white p-5 ring-1 ring-[#E2E8F0] sm:p-6" aria-labelledby="points-title">
-                        <h2 id="points-title" className="text-lg font-extrabold text-[#012438]">
+                      <section className="rounded-2xl bg-white p-5 ring-1 ring-line sm:p-6" aria-labelledby="points-title">
+                        <h2 id="points-title" className="text-lg font-bold text-navy">
                           Boarding and dropping
                         </h2>
-                        <p className="mt-1 text-sm text-[#17202A]/65">The fare is the same wherever you get on or off.</p>
+                        <p className="mt-1 text-sm text-ink/65">The fare is the same wherever you get on or off.</p>
                         <div className="mt-4 grid gap-4 sm:grid-cols-2">
                           <Field label="Boarding point">
                             <Select value={boarding} onChange={(event) => setPoints((value) => ({ ...value, boarding: event.target.value }))}>
@@ -227,8 +227,8 @@ export default function BusTripPage({ scheduleId, passengers: wanted }) {
                         </div>
                         {trip.stops.length ? (
                           <details className="mt-4">
-                            <summary className="cursor-pointer text-sm font-bold text-[#012438]">
-                              <MapPin className="mr-1 inline size-4 text-tz-accent" aria-hidden="true" />
+                            <summary className="cursor-pointer text-sm font-bold text-navy">
+                              <MapPin className="mr-1 inline size-4 text-leaf" aria-hidden="true" />
                               All stops on this route
                             </summary>
                             <StopList trip={trip} className="mt-3" />
@@ -270,14 +270,14 @@ export default function BusTripPage({ scheduleId, passengers: wanted }) {
                 ) : null}
 
                 {stage === 'review' && details ? (
-                  <section className="space-y-5 rounded-3xl bg-white p-5 ring-1 ring-[#E2E8F0] sm:p-6" aria-labelledby="review-title">
-                    <h2 id="review-title" className="text-lg font-extrabold text-[#012438]">
+                  <section className="space-y-5 rounded-2xl bg-white p-5 ring-1 ring-line sm:p-6" aria-labelledby="review-title">
+                    <h2 id="review-title" className="text-lg font-bold text-navy">
                       Check your booking
                     </h2>
-                    <dl className="divide-y divide-[#E2E8F0]">
+                    <dl className="divide-y divide-line">
                       <DetailRow label="Contact">
                         {details.contactName}
-                        <span className="block font-semibold text-[#17202A]/65">
+                        <span className="block font-semibold text-ink/65">
                           {details.contactPhone} · {details.contactEmail}
                         </span>
                       </DetailRow>
@@ -288,16 +288,16 @@ export default function BusTripPage({ scheduleId, passengers: wanted }) {
                       ))}
                     </dl>
                     {trip.cancellationPolicy || trip.luggagePolicy ? (
-                      <div className="space-y-2 rounded-2xl bg-[#F7F9FB] p-4 text-sm text-[#17202A]/75 ring-1 ring-[#E2E8F0]">
+                      <div className="space-y-2 rounded-2xl bg-paper p-4 text-sm text-ink/75 ring-1 ring-line">
                         {trip.luggagePolicy ? (
                           <p>
-                            <span className="font-bold text-[#012438]">Luggage: </span>
+                            <span className="font-bold text-navy">Luggage: </span>
                             {trip.luggagePolicy}
                           </p>
                         ) : null}
                         {trip.cancellationPolicy ? (
                           <p>
-                            <span className="font-bold text-[#012438]">Cancellation: </span>
+                            <span className="font-bold text-navy">Cancellation: </span>
                             {trip.cancellationPolicy}
                           </p>
                         ) : null}

@@ -33,6 +33,7 @@ const ENTITIES = {
   "taxi-vehicles": {
     table: "taxi_vehicle_types",
     label: "Vehicle type",
+    usedBy: [["taxi_bookings", "vehicle_type_id"], ["taxi_drivers", "vehicle_type_id"]],
     fields: {
       name: text("name", 100, { required: true }),
       description: text("description", 255),
@@ -325,9 +326,17 @@ const Catalog = {
     }
   },
 
-  /** Records are deactivated, never deleted, so bookings that reference them keep their history. */
+  /**
+   * Records are deactivated, not deleted, so bookings that reference them keep their history. An entity that
+   * lists `usedBy` is deleted when none of those tables refer to the record.
+   */
   async deactivate(name, id, scope = null) {
     const definition = entity(name);
+    if (definition.usedBy) {
+      const unused = definition.usedBy.map(([table, key]) => `NOT EXISTS (SELECT 1 FROM ${table} u WHERE u.${key} = ${definition.table}.id)`).join(" AND ");
+      const [removed] = await pool.execute(`DELETE FROM ${definition.table} WHERE id = ? AND ${unused}`, [id]);
+      if (removed.affectedRows) return "deleted";
+    }
     const column = definition.statusColumn || "status";
     const value = definition.inactiveValue || "inactive";
     const [result] = await pool.execute(
@@ -335,6 +344,7 @@ const Catalog = {
       [value, id, value, ...(scope?.params || [])],
     );
     if (!result.affectedRows) throw new HttpError(404, `${definition.label} not found or already inactive.`);
+    return "deactivated";
   },
 };
 

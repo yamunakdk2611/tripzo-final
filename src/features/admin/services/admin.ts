@@ -31,6 +31,17 @@ export const adminService = {
   save: (method: 'POST' | 'PUT', path: string, body: AdminRecord) =>
     guarded(() => (method === 'POST' ? api.post(path, body) : api.put(path, body))),
   remove: (path: string) => guarded(() => api.delete(path)),
+  setBannerActive: (id: string | number, isActive: boolean) =>
+    guarded(() => api.put(endpoints.admin.bannerStatus(id), { isActive })),
+  uploadBannerImage: async (file: File): Promise<{ imageUrl: string }> => {
+    const formData = new FormData();
+    formData.append('image', file);
+    return (
+      await guarded(() =>
+        api.post<ApiData<{ imageUrl: string }>>(endpoints.admin.bannerUpload, formData),
+      )
+    ).data;
+  },
   profile: async (): Promise<AdminRecord> =>
     (await guarded(() => api.get<ApiData<AdminRecord>>(endpoints.admin.profile))).data,
   updateProfile: (body: AdminRecord) => guarded(() => api.put(endpoints.admin.profile, body)),

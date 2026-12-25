@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { toast } from 'sonner';
 
-import { GATEWAYS, gatewayReturn } from '@/features/checkout/gateways';
+import { GATEWAYS, REFUND_MESSAGE, gatewayReturn } from '@/features/checkout/gateways';
 import { errorMessage } from '@/services/api';
 
 const noSubscription = () => () => {};
@@ -25,7 +25,8 @@ export function useGatewayReturn(verify, onVerified) {
     verify(pending)
       .then((result) => {
         onVerified(result.booking);
-        if (result.outcome === 'paid') toast.success(`${name} test payment received. Your booking is confirmed.`);
+        if (result.outcome === 'paid' && result.booking.status === 'CANCELLED') toast.warning(REFUND_MESSAGE);
+        else if (result.outcome === 'paid') toast.success(`${name} test payment received. Your booking is confirmed.`);
         else if (result.outcome === 'pending') toast.info(`${name} is still processing this payment. Check again in a minute.`);
         else toast.error(`The ${name} payment was cancelled or failed. Nothing was charged; you can try again.`);
       })

@@ -37,14 +37,14 @@ export function Carousel({ label, children, itemClassName, className }) {
   }
 
   const arrowClass =
-    'absolute top-1/2 z-10 hidden size-11 -translate-y-1/2 items-center justify-center rounded-full bg-white text-[#012438] shadow-[0_10px_30px_-12px_rgba(1,36,56,0.6)] ring-1 ring-[#E2E8F0] transition hover:bg-[#E8F4FD] disabled:opacity-0 sm:flex';
+    'absolute top-1/2 z-10 hidden size-11 -translate-y-1/2 items-center justify-center rounded-full bg-white text-navy shadow-sm ring-1 ring-line transition hover:bg-mist disabled:opacity-0 sm:flex';
 
   return (
     <div role="region" aria-roledescription="carousel" aria-label={label} className={cn('relative', className)}>
       <ul
         ref={trackRef}
         onScroll={measure}
-        className="-mx-4 -mb-12 -mt-2 flex snap-x snap-mandatory scroll-px-4 gap-5 overflow-x-auto scroll-smooth px-4 pb-16 pt-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className="relative -mx-4 -mb-12 -mt-2 flex snap-x snap-mandatory scroll-px-4 gap-5 overflow-x-auto scroll-smooth px-4 pb-16 pt-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         {Children.toArray(children).map((child, index) => (
           <li key={child.key ?? index} className={cn('shrink-0 snap-start', itemClassName)}>
@@ -71,7 +71,7 @@ export function Carousel({ label, children, itemClassName, className }) {
                 onClick={() => goTo(index)}
                 className="flex h-8 items-center px-1"
               >
-                <span className={cn('block h-2 rounded-full transition-all', index === page ? 'w-6 bg-tz-accent' : 'w-2 bg-[#E2E8F0]')} />
+                <span className={cn('block h-2 rounded-full transition-all', index === page ? 'w-6 bg-leaf' : 'w-2 bg-line')} />
               </button>
             ))}
           </div>

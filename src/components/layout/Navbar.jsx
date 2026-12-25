@@ -39,13 +39,13 @@ export function Navbar() {
   const isCurrent = (href) => (href === '/' ? pathname === '/' : pathname === href || pathname.startsWith(`${href}/`));
 
   return (
-    <header className="no-print sticky top-0 z-40 border-b border-[#E2E8F0]/60 bg-white/95 text-[#012438] backdrop-blur supports-[backdrop-filter]:bg-white/85">
-      <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-4 px-4 sm:px-6 lg:h-18">
-        <Link href="/" aria-label="Tripzo home" onClick={close} className="rounded-lg">
+    <header className="no-print sticky top-0 z-40 border-b border-line bg-white text-navy">
+      <div className="mx-auto flex h-14 w-full max-w-[100rem] items-center gap-4 px-4">
+        <Link href="/" aria-label="Tripzo home" onClick={close} className="rounded-lg lg:flex lg:h-full lg:items-center lg:border-r lg:border-line lg:pr-5">
           <Logo />
         </Link>
 
-        <nav aria-label="Main" className="hidden items-center gap-1 lg:flex">
+        <nav aria-label="Main" className="hidden items-center lg:flex">
           {LINKS.map((link) => {
             const current = isCurrent(link.href);
             return (
@@ -54,9 +54,8 @@ export function Navbar() {
                 href={link.href}
                 aria-current={current ? 'page' : undefined}
                 className={cn(
-                  'relative rounded-lg px-3 py-2 text-sm font-semibold transition-colors',
-                  'after:absolute after:inset-x-3 after:-bottom-0.5 after:h-0.5 after:rounded-full after:transition-colors',
-                  current ? 'font-extrabold text-[#012438] after:bg-tz-accent' : 'text-[#012438]/70 after:bg-transparent hover:text-[#012438]',
+                  'whitespace-nowrap rounded-lg px-2.5 py-2 text-base transition-colors xl:px-3',
+                  current ? 'font-bold text-leaf-strong' : 'font-medium text-ink hover:text-leaf-strong',
                 )}
               >
                 {link.label}
@@ -65,26 +64,26 @@ export function Navbar() {
           })}
         </nav>
 
-        <div className="hidden items-center gap-1.5 lg:flex">
+        <div className="ml-auto hidden items-center gap-2 lg:flex">
           <Link
             href="/find-booking"
             aria-current={isCurrent('/find-booking') ? 'page' : undefined}
-            className="whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold text-[#012438]/70 hover:text-[#012438]"
+            className="inline-flex h-10 items-center whitespace-nowrap rounded-full bg-azure px-5 text-base font-medium text-white transition-colors hover:bg-navy"
           >
             Find booking
           </Link>
-          <Link href="/account" className={buttonVariants({ variant: 'ghost', size: 'sm' })} aria-current={isCurrent('/account') ? 'page' : undefined}>
+          <Link href="/account" className={buttonVariants({ variant: 'ghost', className: 'h-10 px-3 text-base font-medium text-ink/70' })} aria-current={isCurrent('/account') ? 'page' : undefined}>
             <User aria-hidden="true" />
             {loading ? 'Account' : accountLabel}
           </Link>
-          <Link href="/#book" className={buttonVariants({ variant: 'accent', size: 'sm', className: 'px-5' })}>
+          <Link href="/#book" className={buttonVariants({ variant: 'accent', className: 'h-10 px-4 text-base font-medium' })}>
             Book a trip
           </Link>
         </div>
 
         <button
           type="button"
-          className="inline-flex size-11 items-center justify-center rounded-xl text-[#012438] hover:bg-[#E8F4FD] lg:hidden"
+          className="ml-auto inline-flex size-11 items-center justify-center rounded-xl text-navy hover:bg-mist lg:hidden"
           aria-expanded={open}
           aria-controls="mobile-menu"
           aria-label={open ? 'Close menu' : 'Open menu'}
@@ -95,7 +94,7 @@ export function Navbar() {
       </div>
 
       {open ? (
-        <nav id="mobile-menu" aria-label="Mobile" className="border-t border-[#E2E8F0]/60 bg-white px-4 pb-5 pt-3 shadow-[0_24px_40px_-30px_rgba(1,36,56,0.6)] lg:hidden">
+        <nav id="mobile-menu" aria-label="Mobile" className="border-t border-line/60 bg-white px-4 pb-5 pt-3 shadow-sm lg:hidden">
           <ul className="space-y-1">
             {[{ href: '/', label: 'Home' }, ...LINKS, { href: '/find-booking', label: 'Find booking' }, { href: '/account', label: customer ? `Account (${accountLabel})` : 'Sign in or register' }].map((link) => {
               const current = isCurrent(link.href);
@@ -107,7 +106,7 @@ export function Navbar() {
                     aria-current={current ? 'page' : undefined}
                     className={cn(
                       'block rounded-xl px-3 py-3 text-base font-semibold',
-                      current ? 'bg-[#E8F4FD] font-extrabold text-[#012438]' : 'text-[#012438]/75 hover:bg-[#E8F4FD]',
+                      current ? 'bg-mist font-bold text-navy' : 'text-navy/75 hover:bg-mist',
                     )}
                   >
                     {link.label}

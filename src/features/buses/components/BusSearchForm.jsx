@@ -7,7 +7,6 @@ import { Field, Input, Select } from '@/components/common/form';
 import { Button } from '@/components/ui/button';
 import { MAX_BUS_PASSENGERS } from '@/features/buses/constants';
 import { todayInNepal } from '@/lib/format';
-import { cn } from '@/lib/utils';
 
 
 /** Valid query from URL/form values, or null. Cities must be a pair that has buses. */
@@ -66,52 +65,56 @@ export function BusSearchForm({ cities, defaultValues = {}, searching = false, o
       onSubmit={submit}
       noValidate
       aria-label="Search buses"
-      className={cn('grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_0.9fr_0.7fr_0.7fr_auto] lg:items-start', className)}
+      className={className}
     >
-      <Field label="From">
-        <Select value={values.from} onChange={set('from')} disabled={!origins.length}>
-          <option value="">{origins.length ? 'Leaving from' : 'No routes yet'}</option>
-          {origins.map((city) => (
-            <option key={city} value={city}>
-              {city}
-            </option>
-          ))}
-        </Select>
-      </Field>
-      <Field label="To">
-        <Select value={values.to} onChange={set('to')} disabled={!values.from}>
-          <option value="">Going to</option>
-          {destinations.map((city) => (
-            <option key={city} value={city}>
-              {city}
-            </option>
-          ))}
-        </Select>
-      </Field>
-      <Field label="Travel date">
-        <Input type="date" min={todayInNepal()} value={values.date} onChange={set('date')} />
-      </Field>
-      <Field label="Passengers">
-        <Select value={values.passengers} onChange={set('passengers')}>
-          {Array.from({ length: MAX_BUS_PASSENGERS }, (_, index) => index + 1).map((count) => (
-            <option key={count} value={count}>
-              {count}
-            </option>
-          ))}
-        </Select>
-      </Field>
-      <Field label="Vehicle">
-        <Select value={values.category} onChange={set('category')}>
-          <option value="">Bus or jeep</option>
-          <option value="bus">Bus</option>
-          <option value="jeep">Jeep</option>
-        </Select>
-      </Field>
-      <Button type="submit" size="lg" className="h-12 lg:mt-6.5" loading={searching}>
-        <Search /> Search
-      </Button>
+      <div className="search-row grid-cols-2 lg:grid-cols-[1.3fr_1.3fr_1fr_0.8fr_1fr_auto]">
+        <Field label="From" className="col-span-2 sm:col-span-1">
+          <Select value={values.from} onChange={set('from')} disabled={!origins.length}>
+            <option value="">{origins.length ? 'Leaving from' : 'No routes yet'}</option>
+            {origins.map((city) => (
+              <option key={city} value={city}>
+                {city}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="To" className="col-span-2 sm:col-span-1">
+          <Select value={values.to} onChange={set('to')} disabled={!values.from}>
+            <option value="">Going to</option>
+            {destinations.map((city) => (
+              <option key={city} value={city}>
+                {city}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="Travel date">
+          <Input type="date" min={todayInNepal()} value={values.date} onChange={set('date')} />
+        </Field>
+        <Field label="Passengers">
+          <Select value={values.passengers} onChange={set('passengers')}>
+            {Array.from({ length: MAX_BUS_PASSENGERS }, (_, index) => index + 1).map((count) => (
+              <option key={count} value={count}>
+                {count}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="Vehicle" className="col-span-2 sm:col-span-1">
+          <Select value={values.category} onChange={set('category')}>
+            <option value="">Bus or jeep</option>
+            <option value="bus">Bus</option>
+            <option value="jeep">Jeep</option>
+          </Select>
+        </Field>
+        <div className="search-cell col-span-2 flex p-2.5 sm:col-span-1">
+          <Button type="submit" size="lg" variant="accent" className="w-full" loading={searching}>
+            <Search /> Search
+          </Button>
+      </div>
+      </div>
       {error ? (
-        <p role="alert" className="text-sm font-semibold text-red-600 sm:col-span-2 lg:col-span-6">
+        <p role="alert" className="mt-3 text-sm font-semibold">
           {error}
         </p>
       ) : null}

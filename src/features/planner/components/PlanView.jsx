@@ -11,7 +11,6 @@ import {
   Plane,
   Route,
   Ship,
-  Sparkles,
   Ticket,
   TriangleAlert,
   Users,
@@ -33,7 +32,7 @@ const duration = (minutes) => (minutes ? `${Math.floor(minutes / 60)}h ${String(
 
 export function EstimateTag({ className }) {
   return (
-    <span className={cn('inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-amber-900', className)}>
+    <span className={cn('inline-flex items-center rounded-full bg-mist px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-navy', className)}>
       Estimate
     </span>
   );
@@ -41,7 +40,7 @@ export function EstimateTag({ className }) {
 
 export function TripzoTag({ className }) {
   return (
-    <span className={cn('inline-flex items-center rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-emerald-800', className)}>
+    <span className={cn('inline-flex items-center rounded-full bg-mist px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-leaf-strong', className)}>
       Bookable on Tripzo
     </span>
   );
@@ -49,9 +48,9 @@ export function TripzoTag({ className }) {
 
 function Section({ icon: Icon, title, tag, children, className }) {
   return (
-    <section className={cn('rounded-3xl bg-white p-5 ring-1 ring-[#E2E8F0] sm:p-6', className)}>
-      <h3 className="flex flex-wrap items-center gap-2 text-base font-extrabold text-[#012438]">
-        <Icon className="size-4.5 text-[#0193E8]" aria-hidden="true" /> {title} {tag}
+    <section className={cn('rounded-2xl bg-white p-5 ring-1 ring-line sm:p-6', className)}>
+      <h3 className="flex flex-wrap items-center gap-2 text-base font-bold text-navy">
+        <Icon className="size-4.5 text-leaf" aria-hidden="true" /> {title} {tag}
       </h3>
       <div className="mt-4">{children}</div>
     </section>
@@ -62,33 +61,33 @@ function DayCard({ day, date, currency, hotel }) {
   const ModeIcon = MODE_ICONS[day.travel?.mode] || MapPin;
   return (
     <li className="relative pl-10 sm:pl-12">
-      <span aria-hidden="true" className="absolute left-0 top-0 flex size-8 items-center justify-center rounded-full bg-[#012438] text-xs font-extrabold text-white sm:size-9">
+      <span aria-hidden="true" className="absolute left-0 top-0 flex size-8 items-center justify-center rounded-full bg-navy text-xs font-bold text-white sm:size-9">
         {day.day}
       </span>
-      <article className="rounded-3xl bg-white p-5 ring-1 ring-[#E2E8F0] sm:p-6">
-        <p className="text-xs font-bold uppercase tracking-wider text-[#0193E8]">
+      <article className="rounded-2xl bg-white p-5 ring-1 ring-line sm:p-6">
+        <p className="text-xs font-bold uppercase tracking-wider text-leaf">
           Day {day.day}
           {date ? ` · ${formatDate(date, { weekday: 'short', day: 'numeric', month: 'short' })}` : ''}
         </p>
-        <h4 className="mt-1 text-lg font-extrabold text-[#012438]">{day.title}</h4>
+        <h4 className="mt-1 text-lg font-bold text-navy">{day.title}</h4>
         {day.overnight ? (
-          <p className="mt-1 flex items-center gap-1.5 text-sm text-[#17202A]/65">
+          <p className="mt-1 flex items-center gap-1.5 text-sm text-ink/65">
             <MapPin className="size-3.5" aria-hidden="true" /> Night in {day.overnight}
           </p>
         ) : null}
 
         {day.travel && day.travel.mode !== 'none' ? (
-          <div className="mt-4 rounded-2xl bg-[#F4F8FD] p-4 text-sm">
-            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 font-bold text-[#012438]">
-              <ModeIcon className="size-4 text-[#0193E8]" aria-hidden="true" />
+          <div className="mt-4 rounded-2xl bg-mist p-4 text-sm">
+            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 font-bold text-navy">
+              <ModeIcon className="size-4 text-leaf" aria-hidden="true" />
               {TRAVEL_MODES[day.travel.mode] || day.travel.mode}: {day.travel.from} → {day.travel.to}
               {[hours(day.travel.hours), day.travel.distanceKm ? `≈ ${Math.round(day.travel.distanceKm)} km` : null].filter(Boolean).length ? (
-                <span className="font-semibold text-[#17202A]/60">
+                <span className="font-semibold text-ink/60">
                   · {[hours(day.travel.hours), day.travel.distanceKm ? `≈ ${Math.round(day.travel.distanceKm)} km` : null].filter(Boolean).join(' · ')}
                 </span>
               ) : null}
             </p>
-            {day.travel.notes ? <p className="mt-1 text-[#17202A]/70">{day.travel.notes}</p> : null}
+            {day.travel.notes ? <p className="mt-1 text-ink/70">{day.travel.notes}</p> : null}
           </div>
         ) : null}
 
@@ -96,10 +95,10 @@ function DayCard({ day, date, currency, hotel }) {
           <ul className="mt-4 space-y-3">
             {day.activities.map((activity, index) => (
               <li key={index} className="grid gap-1 sm:grid-cols-[6.5rem_1fr] sm:gap-3">
-                <span className="text-xs font-extrabold uppercase tracking-wider text-[#17202A]/50 sm:pt-0.5">{ACTIVITY_TIMES[activity.time] || activity.time}</span>
+                <span className="text-xs font-bold uppercase tracking-wider text-ink/50 sm:pt-0.5">{ACTIVITY_TIMES[activity.time] || activity.time}</span>
                 <span>
-                  <span className="block font-bold text-[#012438]">{activity.title}</span>
-                  {activity.details ? <span className="mt-0.5 block text-sm leading-relaxed text-[#17202A]/75">{activity.details}</span> : null}
+                  <span className="block font-bold text-navy">{activity.title}</span>
+                  {activity.details ? <span className="mt-0.5 block text-sm leading-relaxed text-ink/75">{activity.details}</span> : null}
                 </span>
               </li>
             ))}
@@ -107,37 +106,37 @@ function DayCard({ day, date, currency, hotel }) {
         ) : null}
 
         {(day.stay || day.meals?.notes) ? (
-          <div className="mt-4 grid gap-3 border-t border-dashed border-[#CBD5E1] pt-4 text-sm sm:grid-cols-2">
+          <div className="mt-4 grid gap-3 border-t border-dashed border-line pt-4 text-sm sm:grid-cols-2">
             {day.stay ? (
               <p className="flex gap-2">
-                <BedDouble className="mt-0.5 size-4 shrink-0 text-[#0193E8]" aria-hidden="true" />
+                <BedDouble className="mt-0.5 size-4 shrink-0 text-leaf" aria-hidden="true" />
                 <span>
                   {hotel ? (
                     <>
-                      <Link href={hotel.href} className="font-bold text-[#0193E8] underline">
+                      <Link href={hotel.href} className="font-bold text-leaf underline">
                         {hotel.name}
                       </Link>{' '}
                       <TripzoTag className="ml-1 align-middle" />
                       {hotel.pricePerNight ? (
-                        <span className="block text-[#17202A]/65">From {formatMoney(hotel.pricePerNight, hotel.currency)} a night on Tripzo</span>
+                        <span className="block text-ink/65">From {formatMoney(hotel.pricePerNight, hotel.currency)} a night on Tripzo</span>
                       ) : null}
                     </>
                   ) : (
-                    <span className="font-semibold text-[#012438]">{day.stay.suggestion}</span>
+                    <span className="font-semibold text-navy">{day.stay.suggestion}</span>
                   )}
                   {!hotel && day.stay.costPerNight ? (
-                    <span className="block text-[#17202A]/65">{estimate(day.stay.costPerNight, currency)} a night</span>
+                    <span className="block text-ink/65">{estimate(day.stay.costPerNight, currency)} a night</span>
                   ) : null}
                 </span>
               </p>
             ) : null}
             {day.meals?.notes ? (
               <p className="flex gap-2">
-                <Utensils className="mt-0.5 size-4 shrink-0 text-[#0193E8]" aria-hidden="true" />
+                <Utensils className="mt-0.5 size-4 shrink-0 text-leaf" aria-hidden="true" />
                 <span>
-                  <span className="text-[#012438]">{day.meals.notes}</span>
+                  <span className="text-navy">{day.meals.notes}</span>
                   {day.meals.costPerPerson ? (
-                    <span className="block text-[#17202A]/65">{estimate(day.meals.costPerPerson, currency)} a person</span>
+                    <span className="block text-ink/65">{estimate(day.meals.costPerPerson, currency)} a person</span>
                   ) : null}
                 </span>
               </p>
@@ -156,15 +155,15 @@ function BudgetCard({ plan, totals }) {
       <dl className="space-y-2 text-sm">
         {BUDGET_LINES.map((line) => (
           <div key={line.key} className="flex justify-between gap-4">
-            <dt className="text-[#17202A]/70">{line.label}</dt>
-            <dd className="font-bold tabular-nums text-[#012438]">{formatMoney(plan.budget[line.key], currency)}</dd>
+            <dt className="text-ink/70">{line.label}</dt>
+            <dd className="font-bold tabular-nums text-navy">{formatMoney(plan.budget[line.key], currency)}</dd>
           </div>
         ))}
-        <div className="flex items-baseline justify-between gap-4 border-t border-[#E2E8F0] pt-2">
-          <dt className="font-extrabold text-[#012438]">Total</dt>
-          <dd className="text-xl font-extrabold tabular-nums text-[#012438]">{estimate(totals.estimatedTotal, currency)}</dd>
+        <div className="flex items-baseline justify-between gap-4 border-t border-line pt-2">
+          <dt className="font-bold text-navy">Total</dt>
+          <dd className="text-xl font-bold tabular-nums text-navy">{estimate(totals.estimatedTotal, currency)}</dd>
         </div>
-        <div className="flex justify-between gap-4 text-xs text-[#17202A]/60">
+        <div className="flex justify-between gap-4 text-xs text-ink/60">
           <dt>Per person</dt>
           <dd className="tabular-nums">{estimate(totals.perPerson, currency)}</dd>
         </div>
@@ -173,7 +172,7 @@ function BudgetCard({ plan, totals }) {
         <p
           className={cn(
             'mt-4 rounded-2xl px-3 py-2 text-sm font-bold',
-            totals.withinBudget ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-900',
+            totals.withinBudget ? 'bg-mist text-leaf-strong' : 'bg-mist text-navy',
           )}
         >
           {totals.withinBudget
@@ -181,7 +180,7 @@ function BudgetCard({ plan, totals }) {
             : `Over your budget of ${formatMoney(totals.budget, currency)} by ≈ ${formatMoney(totals.estimatedTotal - totals.budget, currency)}`}
         </p>
       ) : null}
-      {plan.budget.notes ? <p className="mt-3 text-sm leading-relaxed text-[#17202A]/75">{plan.budget.notes}</p> : null}
+      {plan.budget.notes ? <p className="mt-3 text-sm leading-relaxed text-ink/75">{plan.budget.notes}</p> : null}
     </Section>
   );
 }
@@ -189,9 +188,9 @@ function BudgetCard({ plan, totals }) {
 function BookableOnTripzo({ inventory, origin, destination }) {
   const empty = !inventory.hotels.length && !inventory.buses.length && !inventory.flights.length && !inventory.taxis.length;
   return (
-    <Section icon={Ticket} title="Bookable on Tripzo" tag={<span className="text-xs font-semibold text-[#17202A]/55">live from Tripzo’s database</span>}>
+    <Section icon={Ticket} title="Bookable on Tripzo" tag={<span className="text-xs font-semibold text-ink/55">live from Tripzo’s database</span>}>
       {empty ? (
-        <p className="text-sm leading-relaxed text-[#17202A]/70">
+        <p className="text-sm leading-relaxed text-ink/70">
           Tripzo doesn’t list hotels, buses, flights or taxis for {origin} → {destination} yet, so every cost in this plan is an AI estimate. Book
           with local operators, or check back as Tripzo adds routes.
         </p>
@@ -199,13 +198,13 @@ function BookableOnTripzo({ inventory, origin, destination }) {
         <ul className="space-y-3 text-sm">
           {inventory.flights.map((flight) => (
             <li key={flight.ref}>
-              <Link href={flight.href} className="group flex items-start gap-3 rounded-2xl p-2 -m-2 hover:bg-[#F4F8FD]">
-                <Plane className="mt-0.5 size-4 shrink-0 text-[#0193E8]" aria-hidden="true" />
+              <Link href={flight.href} className="group flex items-start gap-3 rounded-2xl p-2 -m-2 hover:bg-mist">
+                <Plane className="mt-0.5 size-4 shrink-0 text-leaf" aria-hidden="true" />
                 <span>
-                  <span className="block font-bold text-[#012438] group-hover:underline">
+                  <span className="block font-bold text-navy group-hover:underline">
                     Flights {flight.fromCity} → {flight.toCity}
                   </span>
-                  <span className="block text-[#17202A]/65">
+                  <span className="block text-ink/65">
                     From {formatMoney(flight.lowestPublishedFare, flight.currency)} · {flight.schedules} schedule{flight.schedules === 1 ? '' : 's'}
                   </span>
                 </span>
@@ -214,13 +213,13 @@ function BookableOnTripzo({ inventory, origin, destination }) {
           ))}
           {inventory.buses.map((bus) => (
             <li key={bus.ref}>
-              <Link href={bus.href} className="group flex items-start gap-3 rounded-2xl p-2 -m-2 hover:bg-[#F4F8FD]">
-                <Bus className="mt-0.5 size-4 shrink-0 text-[#0193E8]" aria-hidden="true" />
+              <Link href={bus.href} className="group flex items-start gap-3 rounded-2xl p-2 -m-2 hover:bg-mist">
+                <Bus className="mt-0.5 size-4 shrink-0 text-leaf" aria-hidden="true" />
                 <span>
-                  <span className="block font-bold text-[#012438] group-hover:underline">
+                  <span className="block font-bold text-navy group-hover:underline">
                     Bus {bus.fromCity} → {bus.toCity}
                   </span>
-                  <span className="block text-[#17202A]/65">
+                  <span className="block text-ink/65">
                     {bus.fromFare !== null ? `From ${formatMoney(bus.fromFare, bus.currency)} · ` : ''}next {formatDate(bus.nextDate)}
                     {bus.typicalMinutes ? ` · ${duration(bus.typicalMinutes)}` : ''}
                   </span>
@@ -230,11 +229,11 @@ function BookableOnTripzo({ inventory, origin, destination }) {
           ))}
           {inventory.hotels.map((hotel) => (
             <li key={hotel.id}>
-              <Link href={hotel.href} className="group flex items-start gap-3 rounded-2xl p-2 -m-2 hover:bg-[#F4F8FD]">
-                <BedDouble className="mt-0.5 size-4 shrink-0 text-[#0193E8]" aria-hidden="true" />
+              <Link href={hotel.href} className="group flex items-start gap-3 rounded-2xl p-2 -m-2 hover:bg-mist">
+                <BedDouble className="mt-0.5 size-4 shrink-0 text-leaf" aria-hidden="true" />
                 <span>
-                  <span className="block font-bold text-[#012438] group-hover:underline">{hotel.name}</span>
-                  <span className="block text-[#17202A]/65">
+                  <span className="block font-bold text-navy group-hover:underline">{hotel.name}</span>
+                  <span className="block text-ink/65">
                     {hotel.city}
                     {hotel.pricePerNight ? ` · from ${formatMoney(hotel.pricePerNight, hotel.currency)} a night` : ''}
                     {hotel.availableForDates === false ? ' · full on your dates' : ''}
@@ -245,13 +244,13 @@ function BookableOnTripzo({ inventory, origin, destination }) {
           ))}
           {inventory.taxis.map((taxi) => (
             <li key={taxi.ref}>
-              <Link href={taxi.href} className="group flex items-start gap-3 rounded-2xl p-2 -m-2 hover:bg-[#F4F8FD]">
-                <Car className="mt-0.5 size-4 shrink-0 text-[#0193E8]" aria-hidden="true" />
+              <Link href={taxi.href} className="group flex items-start gap-3 rounded-2xl p-2 -m-2 hover:bg-mist">
+                <Car className="mt-0.5 size-4 shrink-0 text-leaf" aria-hidden="true" />
                 <span>
-                  <span className="block font-bold text-[#012438] group-hover:underline">
+                  <span className="block font-bold text-navy group-hover:underline">
                     Taxi {taxi.pickupLocation} → {taxi.destination}
                   </span>
-                  <span className="block text-[#17202A]/65">
+                  <span className="block text-ink/65">
                     {formatMoney(taxi.fare, taxi.currency)} · {taxi.vehicleType}
                   </span>
                 </span>
@@ -278,12 +277,12 @@ export function PlanView({ plan, preferences, inventory, totals, startDate, mode
 
   return (
     <div className="space-y-6">
-      <header className="rounded-3xl bg-[linear-gradient(160deg,#012438_0%,#023A5C_100%)] p-6 text-white sm:p-8">
-        <p className="inline-flex items-center gap-2 rounded-full bg-white/12 px-3 py-1 text-[11px] font-extrabold uppercase tracking-[0.14em] text-[#C3DCEB]">
-          <Sparkles className="size-3" aria-hidden="true" /> AI-generated plan
+      <header className="rounded-2xl bg-navy p-6 text-white sm:p-8">
+        <p className="inline-flex items-center gap-2 rounded-full bg-white/12 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.14em] text-haze">
+          <Route className="size-3" aria-hidden="true" /> AI-generated plan
         </p>
-        <h2 className="mt-3 text-2xl font-extrabold tracking-tight sm:text-3xl">{plan.title}</h2>
-        <ul className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm text-[#C3DCEB]">
+        <h2 className="mt-3 text-2xl font-bold tracking-tight sm:text-3xl">{plan.title}</h2>
+        <ul className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm text-haze">
           <li className="flex items-center gap-1.5">
             <Route className="size-4" aria-hidden="true" /> {plan.origin} → {plan.destination}
           </li>
@@ -319,7 +318,7 @@ export function PlanView({ plan, preferences, inventory, totals, startDate, mode
           ) : null}
 
           <section aria-labelledby="plan-days">
-            <h3 id="plan-days" className="mb-4 text-lg font-extrabold text-[#012438]">
+            <h3 id="plan-days" className="mb-4 text-lg font-bold text-navy">
               Day by day
             </h3>
             <ol className="space-y-4">
@@ -342,13 +341,13 @@ export function PlanView({ plan, preferences, inventory, totals, startDate, mode
                   const Icon = MODE_ICONS[option.mode] || Route;
                   const item = inventoryItem(inventory, option.tripzoRef);
                   return (
-                    <li key={index} className="rounded-2xl bg-[#F4F8FD] p-4 text-sm">
-                      <p className="flex items-center gap-2 font-bold text-[#012438]">
-                        <Icon className="size-4 text-[#0193E8]" aria-hidden="true" /> {TRAVEL_MODES[option.mode] || option.mode}
+                    <li key={index} className="rounded-2xl bg-mist p-4 text-sm">
+                      <p className="flex items-center gap-2 font-bold text-navy">
+                        <Icon className="size-4 text-leaf" aria-hidden="true" /> {TRAVEL_MODES[option.mode] || option.mode}
                         {item ? <TripzoTag /> : null}
                       </p>
-                      <p className="mt-1 font-semibold text-[#012438]">{option.route}</p>
-                      <p className="mt-1 flex flex-wrap gap-x-3 text-[#17202A]/65">
+                      <p className="mt-1 font-semibold text-navy">{option.route}</p>
+                      <p className="mt-1 flex flex-wrap gap-x-3 text-ink/65">
                         {option.hours !== null ? (
                           <span className="inline-flex items-center gap-1">
                             <Clock className="size-3.5" aria-hidden="true" /> {hours(option.hours)}
@@ -356,9 +355,9 @@ export function PlanView({ plan, preferences, inventory, totals, startDate, mode
                         ) : null}
                         {option.costPerPerson !== null ? <span>{estimate(option.costPerPerson, currency)} a person</span> : null}
                       </p>
-                      {option.notes ? <p className="mt-2 text-[#17202A]/75">{option.notes}</p> : null}
+                      {option.notes ? <p className="mt-2 text-ink/75">{option.notes}</p> : null}
                       {item ? (
-                        <Link href={item.href} className="mt-2 inline-block font-bold text-[#0193E8] underline">
+                        <Link href={item.href} className="mt-2 inline-block font-bold text-leaf underline">
                           See it on Tripzo
                         </Link>
                       ) : null}
@@ -375,17 +374,17 @@ export function PlanView({ plan, preferences, inventory, totals, startDate, mode
                 <ul className="space-y-3 text-sm">
                   {plan.permits.map((permit, index) => (
                     <li key={index}>
-                      <p className="flex flex-wrap justify-between gap-2 font-bold text-[#012438]">
+                      <p className="flex flex-wrap justify-between gap-2 font-bold text-navy">
                         <span>{permit.name}</span>
                         {permit.cost !== null ? <span className="tabular-nums">{estimate(permit.cost, currency)}</span> : null}
                       </p>
-                      {permit.notes ? <p className="text-[#17202A]/75">{permit.notes}</p> : null}
+                      {permit.notes ? <p className="text-ink/75">{permit.notes}</p> : null}
                     </li>
                   ))}
                 </ul>
               ) : null}
               {plan.restrictions.length ? (
-                <ul className={cn('list-disc space-y-1.5 pl-5 text-sm text-[#17202A]/80', plan.permits.length && 'mt-4')}>
+                <ul className={cn('list-disc space-y-1.5 pl-5 text-sm text-ink/80', plan.permits.length && 'mt-4')}>
                   {plan.restrictions.map((item, index) => (
                     <li key={index}>{item}</li>
                   ))}
@@ -396,7 +395,7 @@ export function PlanView({ plan, preferences, inventory, totals, startDate, mode
 
           {plan.tips.length ? (
             <Section icon={Lightbulb} title="Travel tips">
-              <ul className="list-disc space-y-1.5 pl-5 text-sm text-[#17202A]/80">
+              <ul className="list-disc space-y-1.5 pl-5 text-sm text-ink/80">
                 {plan.tips.map((tip, index) => (
                   <li key={index}>{tip}</li>
                 ))}
@@ -406,7 +405,7 @@ export function PlanView({ plan, preferences, inventory, totals, startDate, mode
 
           {plan.assumptions.length ? (
             <Section icon={Info} title="What the planner assumed">
-              <ul className="list-disc space-y-1.5 pl-5 text-sm text-[#17202A]/80">
+              <ul className="list-disc space-y-1.5 pl-5 text-sm text-ink/80">
                 {plan.assumptions.map((item, index) => (
                   <li key={index}>{item}</li>
                 ))}

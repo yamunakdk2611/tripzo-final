@@ -22,9 +22,9 @@ const STATS = [
 
 function Panel({ title, empty, children, isEmpty }) {
   return (
-    <section className="min-w-0 rounded-2xl bg-white p-5 ring-1 ring-[#E2E8F0]">
-      <h2 className="font-extrabold text-[#012438]">{title}</h2>
-      {isEmpty ? <p className="mt-3 text-sm text-[#17202A]/55">{empty}</p> : <ul className="mt-3 divide-y divide-[#E2E8F0]/60">{children}</ul>}
+    <section className="min-w-0 rounded-2xl bg-white p-5 ring-1 ring-line">
+      <h2 className="font-bold text-navy">{title}</h2>
+      {isEmpty ? <p className="mt-3 text-sm text-ink/55">{empty}</p> : <ul className="mt-3 divide-y divide-line/60">{children}</ul>}
     </section>
   );
 }
@@ -34,8 +34,8 @@ export default function AdminDashboard() {
 
   return (
     <div>
-      <h1 className="text-2xl font-extrabold tracking-tight text-[#012438]">Dashboard</h1>
-      <p className="mt-1 text-sm text-[#17202A]/65">A snapshot of flights, bookings and inventory.</p>
+      <h1 className="text-2xl font-bold tracking-tight text-navy">Dashboard</h1>
+      <p className="mt-1 text-sm text-ink/65">A snapshot of flights, bookings and inventory.</p>
 
       <div className="mt-6 space-y-6">
         {loading ? <LoadingState rows={3} /> : null}
@@ -45,9 +45,9 @@ export default function AdminDashboard() {
           <>
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {STATS.map((stat) => (
-                <Link key={stat.key} href={stat.href} className="rounded-2xl bg-white p-5 ring-1 ring-[#E2E8F0] transition hover:ring-[#0193E8]">
-                  <p className="text-sm font-semibold text-[#17202A]/65">{stat.label}</p>
-                  <p className="mt-2 text-3xl font-extrabold tracking-tight text-[#012438]">
+                <Link key={stat.key} href={stat.href} className="rounded-2xl bg-white p-5 ring-1 ring-line transition hover:ring-leaf">
+                  <p className="text-sm font-semibold text-ink/65">{stat.label}</p>
+                  <p className="mt-2 text-3xl font-bold tracking-tight text-navy">
                     {stat.money ? formatMoney(data[stat.key], data.currency) : Number(data[stat.key] ?? 0).toLocaleString('en-IN')}
                   </p>
                 </Link>
@@ -59,7 +59,7 @@ export default function AdminDashboard() {
               <Panel title="Recent bookings" empty="No bookings yet." isEmpty={!data.recentBookings.length}>
                 {data.recentBookings.map((booking) => (
                   <li key={booking.reference} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 py-3 text-sm">
-                    <span className="min-w-0 break-all font-mono text-xs font-bold text-[#012438]">{booking.reference}</span>
+                    <span className="min-w-0 break-all font-mono text-xs font-bold text-navy">{booking.reference}</span>
                     <span className="flex shrink-0 items-center gap-3">
                       <span className="font-bold">{formatMoney(booking.totalAmount, booking.currency)}</span>
                       <StatusBadge status={booking.status} />
@@ -71,10 +71,10 @@ export default function AdminDashboard() {
               <Panel title="Upcoming flights" empty="No upcoming scheduled flights." isEmpty={!data.upcomingFlights.length}>
                 {data.upcomingFlights.map((flight) => (
                   <li key={flight.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-3 text-sm">
-                    <span className="font-bold text-[#012438]">
+                    <span className="font-bold text-navy">
                       {flight.flightNumber} · {flight.fromCode} → {flight.toCode}
                     </span>
-                    <span className="text-[#17202A]/65">{formatDateTime(flight.departureAt)}</span>
+                    <span className="text-ink/65">{formatDateTime(flight.departureAt)}</span>
                   </li>
                 ))}
               </Panel>
@@ -82,10 +82,10 @@ export default function AdminDashboard() {
               <Panel title="Most booked routes" empty="No bookings to rank yet." isEmpty={!data.popularRoutes.length}>
                 {data.popularRoutes.map((route) => (
                   <li key={`${route.fromCode}-${route.toCode}`} className="flex items-center justify-between py-3 text-sm">
-                    <span className="font-bold text-[#012438]">
+                    <span className="font-bold text-navy">
                       {route.fromCode} → {route.toCode}
                     </span>
-                    <span className="text-[#17202A]/65">{route.bookings} bookings</span>
+                    <span className="text-ink/65">{route.bookings} bookings</span>
                   </li>
                 ))}
               </Panel>
@@ -94,8 +94,8 @@ export default function AdminDashboard() {
                 {data.recentUsers.map((user) => (
                   <li key={user.id} className="flex items-center justify-between gap-3 py-3 text-sm">
                     <span className="min-w-0">
-                      <span className="block truncate font-bold text-[#012438]">{user.fullName}</span>
-                      <span className="block truncate text-xs text-[#17202A]/60">{user.email}</span>
+                      <span className="block truncate font-bold text-navy">{user.fullName}</span>
+                      <span className="block truncate text-xs text-ink/60">{user.email}</span>
                     </span>
                     <StatusBadge status={user.role} />
                   </li>

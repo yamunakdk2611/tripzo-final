@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { adminService } from '@/features/admin/services/admin';
 import { useRequest } from '@/hooks/useRequest';
 import { errorMessage } from '@/services/api';
+import { endpoints } from '@/services/endpoints';
 
 const profileSchema = z.object({
   fullName: z.string().trim().min(2, 'Enter your name'),
@@ -106,24 +107,72 @@ function PasswordForm() {
   );
 }
 
+/** Child and infant prices, as a share of the adult fare. Other pricing settings are left as they are. */
+function FareRatesForm({ rates }) {
+  const [values, setValues] = useState({ childFarePercent: String(rates.childFarePercent), infantFarePercent: String(rates.infantFarePercent) });
+  const [submitError, setSubmitError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const set = (name) => (event) => setValues((current) => ({ ...current, [name]: event.target.value }));
+
+  async function submit(event) {
+    event.preventDefault();
+    setSaving(true);
+    setSubmitError('');
+    try {
+      await adminService.save('PUT', endpoints.admin.pricing, {
+        flight: { childFarePercent: Number(values.childFarePercent), infantFarePercent: Number(values.infantFarePercent) },
+      });
+      toast.success('Fare rates saved');
+    } catch (error) {
+      const message = errorMessage(error);
+      setSubmitError(message);
+      toast.error(message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="space-y-4">
+      <Field label="Child fare (% of the adult fare)">
+        <Input type="number" required min="0" max="100" step="0.01" value={values.childFarePercent} onChange={set('childFarePercent')} />
+      </Field>
+      <Field label="Infant fare (% of the adult fare)">
+        <Input type="number" required min="0" max="100" step="0.01" value={values.infantFarePercent} onChange={set('infantFarePercent')} />
+      </Field>
+      {submitError ? <Notice tone="danger">{submitError}</Notice> : null}
+      <Button type="submit" loading={saving}>
+        Save fare rates
+      </Button>
+    </form>
+  );
+}
+
 export default function SettingsPage() {
+  const pricing = useRequest(() => adminService.list(endpoints.admin.pricing), []);
   const { data, error, loading, reload } = useRequest(() => adminService.profile(), []);
 
   return (
     <div>
-      <h1 className="text-2xl font-extrabold tracking-tight text-[#012438]">Settings</h1>
-      <p className="mt-1 text-sm text-[#17202A]/65">Your administrator profile and password.</p>
+      <h1 className="text-2xl font-bold tracking-tight text-navy">Settings</h1>
+      <p className="mt-1 text-sm text-ink/65">Your administrator profile, password and flight fare rates.</p>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
-        <section className="rounded-2xl bg-white p-6 ring-1 ring-[#E2E8F0]">
-          <h2 className="mb-4 text-lg font-extrabold text-[#012438]">Profile</h2>
+        <section className="rounded-2xl bg-white p-6 ring-1 ring-line">
+          <h2 className="mb-4 text-lg font-bold text-navy">Profile</h2>
           {loading ? <LoadingState rows={2} /> : null}
           {error ? <ErrorState message={errorMessage(error)} onRetry={reload} /> : null}
           {data ? <ProfileForm profile={data} /> : null}
         </section>
-        <section className="rounded-2xl bg-white p-6 ring-1 ring-[#E2E8F0]">
-          <h2 className="mb-4 text-lg font-extrabold text-[#012438]">Password</h2>
+        <section className="rounded-2xl bg-white p-6 ring-1 ring-line">
+          <h2 className="mb-4 text-lg font-bold text-navy">Password</h2>
           <PasswordForm />
+        </section>
+        <section className="rounded-2xl bg-white p-6 ring-1 ring-line">
+          <h2 className="mb-4 text-lg font-bold text-navy">Child and infant fares</h2>
+          {pricing.loading ? <LoadingState rows={2} /> : null}
+          {pricing.error ? <ErrorState message={errorMessage(pricing.error)} onRetry={pricing.reload} /> : null}
+          {pricing.data ? <FareRatesForm rates={pricing.data.flight} /> : null}
         </section>
       </div>
     </div>

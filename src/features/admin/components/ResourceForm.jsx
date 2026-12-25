@@ -76,12 +76,12 @@ export function ResourceForm({ fields, mode, initial, lookups, lookupsReady = tr
 
           if (field.type === 'checkbox') {
             return (
-              <label key={field.name} className="flex items-center gap-3 rounded-xl border border-[#E2E8F0] bg-white px-4 py-3 text-sm font-bold text-[#012438] sm:col-span-2">
+              <label key={field.name} className="flex items-center gap-3 rounded-xl border border-line bg-white px-4 py-3 text-sm font-bold text-navy sm:col-span-2">
                 <input
                   type="checkbox"
                   checked={Boolean(values[field.name])}
                   onChange={(event) => set(field.name, event.target.checked)}
-                  className="size-4 accent-[#012438]"
+                  className="size-4 accent-navy"
                 />
                 {field.label}
               </label>
@@ -92,23 +92,23 @@ export function ResourceForm({ fields, mode, initial, lookups, lookupsReady = tr
             const selected = values[field.name] || [];
             return (
               <fieldset key={field.name} className={span}>
-                <legend className="mb-1.5 text-[13px] font-bold text-[#012438]">{field.label}</legend>
+                <legend className="mb-1.5 text-[13px] font-bold text-navy">{field.label}</legend>
                 <div className="flex flex-wrap gap-2">
                   {DAYS.map((day) => (
-                    <label key={day} className="flex items-center gap-2 rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-sm font-semibold text-[#012438]">
+                    <label key={day} className="flex items-center gap-2 rounded-lg border border-line bg-white px-3 py-2 text-sm font-semibold text-navy">
                       <input
                         type="checkbox"
                         checked={selected.includes(day)}
                         onChange={(event) =>
                           set(field.name, event.target.checked ? [...selected, day] : selected.filter((item) => item !== day))
                         }
-                        className="size-4 accent-[#012438]"
+                        className="size-4 accent-navy"
                       />
                       {day.slice(0, 3)}
                     </label>
                   ))}
                 </div>
-                {field.hint ? <p className="mt-1.5 text-xs text-[#17202A]/60">{field.hint}</p> : null}
+                {field.hint ? <p className="mt-1.5 text-xs text-ink/60">{field.hint}</p> : null}
               </fieldset>
             );
           }

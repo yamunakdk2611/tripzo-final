@@ -13,7 +13,7 @@ export function RatingStars({ value, max = 5, className, starClassName = 'size-3
         <Star
           key={index}
           aria-hidden="true"
-          className={cn(starClassName, index < filled ? 'fill-tz-accent text-tz-accent' : 'fill-transparent text-[#C3DCEB]')}
+          className={cn(starClassName, index < filled ? 'fill-leaf text-leaf' : 'fill-transparent text-haze')}
         />
       ))}
     </span>

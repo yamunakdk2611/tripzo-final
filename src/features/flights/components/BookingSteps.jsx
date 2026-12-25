@@ -15,19 +15,19 @@ export function BookingSteps({ current, className, steps = STEPS }) {
           <li key={label} aria-current={active ? 'step' : undefined} className={cn('flex items-center gap-1.5 sm:gap-2', active ? 'flex-auto' : 'min-w-0 flex-1')}>
             <span
               className={cn(
-                'flex size-6 shrink-0 items-center justify-center rounded-full text-[11px] font-extrabold',
-                done && 'bg-[#012438] text-white',
-                active && 'bg-tz-accent text-white',
-                !done && !active && 'bg-[#E8F4FD] text-[#012438]/55',
+                'flex size-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold',
+                done && 'bg-navy text-white',
+                active && 'bg-leaf text-white',
+                !done && !active && 'bg-mist text-navy/55',
               )}
             >
               {done ? <Check className="size-3.5" aria-hidden="true" /> : index + 1}
             </span>
-            <span className={cn('whitespace-nowrap text-xs font-bold', active ? 'text-[#012438]' : 'text-[#17202A]/55', !active && 'max-sm:sr-only')}>
+            <span className={cn('whitespace-nowrap text-xs font-bold', active ? 'text-navy' : 'text-ink/55', !active && 'max-sm:sr-only')}>
               {label}
               {done ? <span className="sr-only"> (done)</span> : null}
             </span>
-            {index < steps.length - 1 ? <span aria-hidden="true" className={cn('h-px min-w-3 flex-1', done ? 'bg-[#012438]' : 'bg-[#E2E8F0]')} /> : null}
+            {index < steps.length - 1 ? <span aria-hidden="true" className={cn('h-px min-w-3 flex-1', done ? 'bg-navy' : 'bg-line')} /> : null}
           </li>
         );
       })}

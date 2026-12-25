@@ -15,7 +15,7 @@ export function TabsList({ className, ...props }: WithClassName<ComponentProps<t
   return (
     <TabsPrimitive.List
       data-slot="tabs-list"
-      className={cn('flex gap-1 overflow-x-auto rounded-2xl bg-[#E8F4FD] p-1', className)}
+      className={cn('flex gap-1 overflow-x-auto rounded-2xl bg-mist p-1', className)}
       {...props}
     />
   );
@@ -26,9 +26,9 @@ export function TabsTrigger({ className, ...props }: WithClassName<ComponentProp
     <TabsPrimitive.Tab
       data-slot="tabs-trigger"
       className={cn(
-        'flex min-h-10 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-3 py-2 text-sm font-bold text-[#012438]/70 outline-none transition sm:flex-none sm:px-4',
-        'hover:text-[#012438] focus-visible:ring-4 focus-visible:ring-[#0193E8]/25',
-        'data-[active]:bg-white data-[active]:text-[#012438] data-[active]:shadow-[0_4px_14px_-6px_rgba(1,36,56,0.45)]',
+        'flex min-h-10 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-3 py-2 text-sm font-bold text-navy/70 outline-none transition sm:flex-none sm:px-4',
+        'hover:text-navy focus-visible:ring-4 focus-visible:ring-leaf/25',
+        'data-[active]:bg-white data-[active]:text-navy data-[active]:shadow-sm',
         '[&_svg]:size-4 [&_svg]:shrink-0',
         className,
       )}

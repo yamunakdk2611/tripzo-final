@@ -11,7 +11,7 @@ export function RemoteImage({ src, alt, className }) {
 
   if (!src || failed) {
     return (
-      <div className={cn('flex items-center justify-center bg-[linear-gradient(135deg,#E2E8F0,#E8F4FD)] text-[#0193E8]', className)} role="img" aria-label={alt}>
+      <div className={cn('flex items-center justify-center bg-mist text-leaf', className)} role="img" aria-label={alt}>
         <ImageOff className="size-8 opacity-60" aria-hidden="true" />
       </div>
     );

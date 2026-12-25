@@ -46,16 +46,16 @@ function Segmented({ legend, name, value, options, onChange }) {
   return (
     <fieldset className="min-w-0">
       <legend className="sr-only">{legend}</legend>
-      <div className="inline-flex rounded-full bg-[#F1F5F9] p-1">
+      <div className="flex flex-wrap gap-x-5">
         {options.map((option) => (
           <label
             key={option.value}
             className={cn(
-              'cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-extrabold transition has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[#0193E8] sm:px-4 sm:text-sm',
-              value === option.value ? 'bg-white text-[#012438] shadow-sm' : 'text-[#17202A]/60 hover:text-[#012438]',
+              'flex min-h-9 cursor-pointer items-center gap-2 text-base text-white',
+              value === option.value ? 'font-bold' : 'font-medium',
             )}
           >
-            <input type="radio" name={name} value={option.value} checked={value === option.value} onChange={() => onChange(option.value)} className="sr-only" />
+            <input type="radio" name={name} value={option.value} checked={value === option.value} onChange={() => onChange(option.value)} className="size-4 shrink-0 cursor-pointer appearance-none rounded-full border-2 border-white checked:border-[5px] focus-visible:outline-white" />
             {option.label}
           </label>
         ))}
@@ -113,9 +113,8 @@ export function FlightSearchForm({ airports, defaultValues, searching, onSearch 
     <form
       onSubmit={handleSubmit(onSearch)}
       noValidate
-      className="rounded-3xl bg-white p-4 text-[#17202A] shadow-[0_30px_70px_-34px_rgba(1,36,56,0.75)] ring-1 ring-[#E2E8F0]/60 sm:p-6"
     >
-      <div className="mb-4 flex flex-wrap items-center gap-3">
+      <div className="mb-2 flex flex-wrap items-center gap-x-8">
         <Segmented
           legend="Trip type"
           name="tripType"
@@ -140,29 +139,41 @@ export function FlightSearchForm({ airports, defaultValues, searching, onSearch 
         ) : null}
       </div>
 
-      <div className="grid gap-4 md:grid-cols-[1fr_auto_1fr]">
-        <Field label="From" error={errors.from?.message}>
-          <Select invalid={!!errors.from} {...register('from')}>
-            <option value="">Select airport</option>
-            {origins.map(option)}
-          </Select>
-        </Field>
+      <div
+        className={cn(
+          'search-row grid-cols-2',
+          tripType === 'round_trip'
+            ? 'md:grid-cols-5 xl:grid-cols-[3.4fr_1.15fr_1.15fr_0.95fr_1.05fr_1.15fr_auto]'
+            : 'md:grid-cols-4 xl:grid-cols-[3.4fr_1.15fr_0.95fr_1.05fr_1.15fr_auto]',
+        )}
+      >
+        <div className="swap-pair relative col-span-full grid gap-px sm:grid-cols-2 xl:col-span-1">
+          <Field label="From" error={errors.from?.message}>
+            <Select invalid={!!errors.from} {...register('from')}>
+              <option value="">Select airport</option>
+              {origins.map(option)}
+            </Select>
+          </Field>
 
-        <div className="flex justify-center md:pt-7">
-          <Button type="button" variant="outline" size="icon" onClick={swap} aria-label="Swap departure and destination">
+          <Button
+            type="button"
+            variant="light"
+            size="icon"
+            className="absolute right-3 top-1/2 z-10 size-9 -translate-y-1/2 rounded-full max-sm:[&_svg]:rotate-90 sm:left-1/2 sm:right-auto sm:-translate-x-1/2"
+            onClick={swap}
+            aria-label="Swap departure and destination"
+          >
             <ArrowLeftRight />
           </Button>
+
+          <Field label="To" error={errors.to?.message}>
+            <Select invalid={!!errors.to} {...register('to')}>
+              <option value="">Select airport</option>
+              {destinations.map(option)}
+            </Select>
+          </Field>
         </div>
 
-        <Field label="To" error={errors.to?.message}>
-          <Select invalid={!!errors.to} {...register('to')}>
-            <option value="">Select airport</option>
-            {destinations.map(option)}
-          </Select>
-        </Field>
-      </div>
-
-      <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_0.8fr_0.8fr_0.8fr_auto] lg:items-start">
         <Field label="Departure" error={errors.date?.message}>
           <Input type="date" min={todayInNepal()} invalid={!!errors.date} {...register('date')} />
         </Field>
@@ -170,10 +181,8 @@ export function FlightSearchForm({ airports, defaultValues, searching, onSearch 
           <Field label="Return" error={errors.returnDate?.message}>
             <Input type="date" min={date || todayInNepal()} invalid={!!errors.returnDate} {...register('returnDate')} />
           </Field>
-        ) : (
-          <div className="hidden lg:block" aria-hidden="true" />
-        )}
-        <Field label="Adults (12+)" error={errors.adults?.message}>
+        ) : null}
+        <Field label="Adults (12+)" className={tripType === 'round_trip' ? 'max-md:col-span-2' : undefined} error={errors.adults?.message}>
           <Select {...register('adults', { valueAsNumber: true })}>
             {range(1, MAX_SEATED).map((count) => (
               <option key={count} value={count}>
@@ -200,12 +209,14 @@ export function FlightSearchForm({ airports, defaultValues, searching, onSearch 
             ))}
           </Select>
         </Field>
-        <Button type="submit" size="lg" className="h-12 sm:col-span-2 lg:col-span-1 lg:mt-6.5" loading={searching}>
-          <Search />
-          Search flights
-        </Button>
+        <div className="search-cell col-span-full flex p-2.5 xl:col-span-1">
+          <Button type="submit" size="lg" variant="accent" className="w-full" loading={searching}>
+            <Search />
+            Search flights
+          </Button>
+        </div>
       </div>
-      <p className="mt-3 text-xs text-[#17202A]/60">Infants sit on an adult’s lap. Ages count on the day of travel.</p>
+      <p className="mt-3 text-sm text-haze">Infants sit on an adult’s lap. Ages count on the day of travel.</p>
     </form>
   );
 }

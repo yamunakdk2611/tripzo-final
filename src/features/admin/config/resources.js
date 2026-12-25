@@ -4,8 +4,22 @@ import { options } from '@/features/admin/utils/fields';
 const active = (row) => row.active === 1 || row.active === true;
 
 const STATUS_BOOKING = options('PENDING_PAYMENT', 'CONFIRMED', 'CANCELLED', 'COMPLETED');
-const STATUS_TAXI = options('PENDING', 'CONFIRMED', 'DRIVER_ASSIGNED', 'DRIVER_ARRIVING', 'ON_TRIP', 'COMPLETED', 'CANCELLED');
+const STATUS_TAXI = options('REQUESTED', 'SEARCHING_DRIVER', 'NO_DRIVER_FOUND', 'DRIVER_ASSIGNED', 'ACCEPTED', 'DRIVER_ARRIVING', 'ARRIVED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED', 'PENDING', 'CONFIRMED', 'ON_TRIP');
 const STATUS_HOTEL = options('PENDING', 'CONFIRMED', 'CANCELLED', 'COMPLETED');
+
+/** Cancelling has its own endpoints: they apply the refund policy and tell the customer why. */
+const REASON_FIELD = { name: 'reason', label: 'Reason (the customer sees this)', type: 'textarea', required: true, maxLength: 255 };
+const cancelAction = (path, when) => ({
+  key: 'cancel', label: 'Cancel booking', title: 'Cancel this booking', method: 'POST', path, when, success: 'Booking cancelled',
+  fields: [
+    REASON_FIELD,
+    { name: 'refund', label: 'Refund', type: 'select', required: true, fromRow: () => 'policy', wide: true, options: [
+      { value: 'policy', label: 'Follow the cancellation policy' },
+      { value: 'full', label: 'Refund everything paid' },
+      { value: 'none', label: 'No refund' },
+    ] },
+  ],
+});
 
 /* ---------- Flights ---------- */
 const CABINS = [
@@ -64,7 +78,11 @@ const hotelFields = [
   { name: 'starRating', label: 'Star rating', type: 'select', numeric: true, options: [1, 2, 3, 4, 5].map((n) => ({ value: String(n), label: `${n} star${n > 1 ? 's' : ''}` })), placeholder: 'Not rated' },
   { name: 'rating', label: 'Guest rating (0–5)', type: 'number', min: 0, max: 5, step: '0.1' },
   { name: 'description', label: 'Description', type: 'textarea', wide: true },
-  { name: 'imageUrl', label: 'Main image URL', type: 'url', wide: true },
+  { name: 'imageUrl', label: 'Main image', type: 'text', maxLength: 1000, wide: true, placeholder: 'https://', hint: 'An http(s) address or a site image such as /images/destinations/pokhara.jpg.' },
+  { name: 'checkInTime', label: 'Check-in from', type: 'time', clearable: true },
+  { name: 'checkOutTime', label: 'Check-out by', type: 'time', clearable: true },
+  { name: 'cancellationPolicy', label: 'Cancellation policy', type: 'textarea', maxLength: 1000, clearable: true, hint: 'Shown to guests before they reserve. Use the hotel’s own terms.' },
+  { name: 'freeCancellationHours', label: 'Free cancellation (hours before check-in)', type: 'number', min: 0, max: 2160, step: '1', clearable: true, hint: 'Decides the refund for money already paid. Leave empty if the hotel offers no free cancellation.' },
   { name: 'phone', label: 'Phone', type: 'text' },
   { name: 'email', label: 'Email', type: 'email' },
   { name: 'website', label: 'Website', type: 'url' },
@@ -84,14 +102,24 @@ const taxiRouteFields = [
   { name: 'estimatedDistanceKm', label: 'Distance (km)', type: 'number', min: 0, step: 'any' },
   { name: 'maxPassengers', label: 'Max passengers', type: 'number', min: 1, max: 20, step: '1' },
   { name: 'vehicleType', label: 'Vehicle type', type: 'text', placeholder: 'Standard Taxi' },
+  { name: 'pickupLat', label: 'Pickup latitude', type: 'number', min: -90, max: 90, step: 'any', hint: 'All four map points are needed before customers can book the route.' },
+  { name: 'pickupLng', label: 'Pickup longitude', type: 'number', min: -180, max: 180, step: 'any' },
+  { name: 'dropoffLat', label: 'Drop-off latitude', type: 'number', min: -90, max: 90, step: 'any' },
+  { name: 'dropoffLng', label: 'Drop-off longitude', type: 'number', min: -180, max: 180, step: 'any' },
   { name: 'status', label: 'Status', type: 'select', editOnly: true, options: options('active', 'inactive') },
 ];
 
-const taxiBookingFields = [
-  { name: 'status', label: 'Status', type: 'select', required: true, options: STATUS_TAXI },
-  { name: 'driverName', label: 'Driver name', type: 'text' },
-  { name: 'driverPhone', label: 'Driver phone', type: 'text' },
-  { name: 'vehicleNumber', label: 'Vehicle number', type: 'text', hint: 'Driver name, phone and vehicle are required for “Driver assigned”.' },
+const taxiVehicleFields = [
+  { name: 'name', label: 'Name', type: 'text', required: true, maxLength: 100, wide: true },
+  { name: 'description', label: 'Description', type: 'text', maxLength: 255, wide: true, hint: 'Shown to customers when they choose this vehicle.' },
+  { name: 'passengerCapacity', label: 'Passengers', type: 'number', required: true, min: 1, max: 20, step: '1' },
+  { name: 'luggageCapacity', label: 'Bags', type: 'number', min: 0, max: 20, step: '1' },
+  { name: 'baseFare', label: 'Extra charge', type: 'number', min: 0, step: '0.01', hint: 'Added to the taxi route’s fare. Leave these three at 0 to charge the route’s fare only.' },
+  { name: 'perKmRate', label: 'Extra per km', type: 'number', min: 0, step: '0.01' },
+  { name: 'perMinuteRate', label: 'Extra per minute', type: 'number', min: 0, step: '0.01' },
+  { name: 'currency', label: 'Currency', type: 'text', required: true, maxLength: 3, placeholder: 'NPR', hint: 'Must match the currency of the taxi routes.' },
+  { name: 'sortOrder', label: 'Sort order', type: 'number', step: '1', hint: 'Lower numbers show first.' },
+  { name: 'status', label: 'Status', type: 'select', required: true, options: options('active', 'inactive') },
 ];
 
 /* ---------- Buses ---------- */
@@ -177,12 +205,13 @@ const busScheduleFields = [
   { name: 'scheduleStatus', label: 'Status', type: 'select', editOnly: true, options: options('scheduled', 'cancelled', 'completed') },
 ];
 
-const busBookingFields = [
-  { name: 'status', label: 'Booking status', type: 'select', required: true, options: options('PENDING', 'CONFIRMED', 'CANCELLED', 'COMPLETED') },
-  { name: 'paymentStatus', label: 'Payment status', type: 'select', required: true, options: options('PENDING', 'PAID', 'FAILED', 'REFUNDED'), hint: 'Online payments are recorded automatically. Use this only for refunds or cash received.' },
+/** Bus and hotel bookings: confirm, complete, or record cash. */
+const bookingFields = [
+  { name: 'status', label: 'Booking status', type: 'select', required: true, options: options('PENDING', 'CONFIRMED', 'COMPLETED') },
+  { name: 'paymentStatus', label: 'Payment status', type: 'select', placeholder: 'Keep as it is', options: options('PENDING', 'PAID'), hint: 'Online payments are recorded automatically. Choose PAID only for cash received.' },
 ];
 
-const catalogResource = ({ entity, title, description, columns, fields, defaults, noun, statusKey = 'status', statusOptions = options('active', 'inactive'), lookups, removeWhen = isActive }) => ({
+const catalogResource = ({ entity, title, description, columns, fields, defaults, noun, statusKey = 'status', statusOptions = options('active', 'inactive'), lookups, removeWhen = isActive, remove }) => ({
   title,
   description,
   path: catalog(entity),
@@ -198,6 +227,7 @@ const catalogResource = ({ entity, title, description, columns, fields, defaults
     path: (row) => `${catalog(entity)}/${row.id}`,
     success: 'Deactivated',
     when: removeWhen,
+    ...remove,
   },
 });
 
@@ -313,22 +343,24 @@ export const RESOURCES = {
     statusFilter: { key: 'status', options: STATUS_BOOKING },
     actions: [{
       key: 'status', label: 'Change status', title: 'Change booking status', method: 'PUT', path: (row) => `admin/bookings/${row.id}/status`, success: 'Booking updated',
-      when: (row) => !['CANCELLED', 'COMPLETED'].includes(row.status),
-      fields: [{ name: 'status', label: 'New status', type: 'select', required: true, options: STATUS_BOOKING }],
-    }],
+      when: (row) => row.status === 'CONFIRMED',
+      fields: [{ name: 'status', label: 'New status', type: 'select', required: true, options: options('COMPLETED'), fromRow: () => 'COMPLETED' }],
+    }, cancelAction((row) => `admin/bookings/${row.id}/cancel`, (row) => ['PENDING_PAYMENT', 'CONFIRMED'].includes(row.status))],
   },
 
   payments: {
     title: 'Payments',
-    description: 'Demo payments and eSewa/Khalti sandbox payments. No real money moves through Tripzo.',
-    path: 'admin/payments',
+    description: 'Payments and refunds for flights, hotels, taxis and buses. They are simulated or use the eSewa/Khalti sandbox; no real money moves through Tripzo.',
+    path: 'admin/transactions',
     columns: [
       { key: 'transactionReference', label: 'Transaction', mono: true },
       { key: 'bookingReference', label: 'Booking', mono: true },
+      { key: 'bookingType', label: 'Service' },
+      { key: 'transactionType', label: 'Type' },
       { key: 'amount', label: 'Amount', type: 'money' },
       { key: 'status', label: 'Status', type: 'badge' },
       { key: 'provider', label: 'Provider' },
-      { key: 'paidAt', label: 'Recorded', type: 'datetime' },
+      { key: 'createdAt', label: 'Recorded', type: 'datetime' },
     ],
   },
 
@@ -348,6 +380,34 @@ export const RESOURCES = {
       { key: 'status', label: 'Status', type: 'badge' },
     ],
     statusFilter: { key: 'status', options: STATUS_HOTEL },
+    actions: [{
+      key: 'update', label: 'Update', title: 'Update hotel reservation', fields: bookingFields, method: 'PUT', path: (row) => `admin/hotel-reservations/${row.id}`, success: 'Reservation updated',
+      when: (row) => row.status !== 'CANCELLED',
+    }, cancelAction((row) => `admin/cancellations/hotel/${row.id}`, (row) => ['PENDING', 'CONFIRMED'].includes(row.status))],
+  },
+
+  refunds: {
+    title: 'Refunds',
+    description: 'Refund requests from cancelled, paid bookings. Refunds are simulated: approving one updates the records and tells the customer, but no real money moves.',
+    path: 'admin/refunds',
+    columns: [
+      { key: 'refundReference', label: 'Refund', mono: true },
+      { key: 'bookingReference', label: 'Booking', mono: true },
+      { key: 'customerName', label: 'Customer' },
+      { key: 'paidAmount', label: 'Paid', type: 'money' },
+      { key: 'refundAmount', label: 'Refund', type: 'money' },
+      { key: 'reason', label: 'Reason', render: (row) => (row.reason?.length > 60 ? `${row.reason.slice(0, 60)}…` : row.reason) },
+      { key: 'createdAt', label: 'Requested', type: 'datetime' },
+      { key: 'status', label: 'Status', type: 'badge' },
+    ],
+    statusFilter: { key: 'status', options: options('pending', 'approved', 'rejected') },
+    actions: [{
+      key: 'decide', label: 'Review', title: 'Review this refund', method: 'PUT', path: (row) => `admin/refunds/${row.id}`, success: 'Refund decision saved', when: (row) => row.status === 'pending',
+      fields: [
+        { name: 'decision', label: 'Decision', type: 'select', required: true, wide: true, options: [{ value: 'approve', label: 'Approve' }, { value: 'reject', label: 'Reject' }] },
+        { name: 'note', label: 'Note', type: 'textarea', maxLength: 500, hint: 'Required when you reject; the customer sees it.' },
+      ],
+    }],
   },
 
   hotels: {
@@ -386,9 +446,28 @@ export const RESOURCES = {
     remove: { label: 'Deactivate', title: 'Deactivate this route?', message: () => 'The route is hidden from guests. Existing bookings are kept.', path: (row) => `admin/taxi/routes/${row.id}`, success: 'Route deactivated', when: (row) => row.status === 'active' },
   },
 
+  'taxi-vehicles': {
+    title: 'Vehicle types',
+    description: 'The vehicles customers choose from when they book a taxi route. At least one active type is needed before taxis can be booked.',
+    path: catalog('taxi-vehicles'),
+    columns: [
+      { key: 'name', label: 'Vehicle' },
+      { key: 'passengerCapacity', label: 'Passengers' },
+      { key: 'luggageCapacity', label: 'Bags' },
+      { key: 'baseFare', label: 'Extra charge', type: 'money' },
+      { key: 'perKmRate', label: 'Per km', type: 'money' },
+      { key: 'perMinuteRate', label: 'Per minute', type: 'money' },
+      { key: 'status', label: 'Status', type: 'badge' },
+    ],
+    statusFilter: { key: 'status', options: options('active', 'inactive') },
+    create: { label: 'Add vehicle type', title: 'New vehicle type', success: 'Vehicle type created successfully.', fields: taxiVehicleFields, defaults: { currency: 'NPR', baseFare: 0, perKmRate: 0, perMinuteRate: 0, luggageCapacity: 0, sortOrder: 0, status: 'active' } },
+    actions: [{ key: 'edit', label: 'Edit', title: 'Edit vehicle type', fields: taxiVehicleFields, method: 'PUT', path: (row) => `${catalog('taxi-vehicles')}/${row.id}`, success: 'Vehicle type saved' }],
+    remove: { label: 'Delete', title: 'Delete this vehicle type?', message: (row) => `${row.name} is deleted, or only hidden from customers if bookings or drivers already use it.`, path: (row) => `${catalog('taxi-vehicles')}/${row.id}`, success: 'Vehicle type removed' },
+  },
+
   'taxi-bookings': {
     title: 'Taxi bookings',
-    description: 'Assign drivers and move bookings through their status.',
+    description: 'Rides booked on the website. Approved drivers accept and update rides themselves; you can cancel a ride that hasn’t ended.',
     path: 'admin/taxi/bookings',
     columns: [
       { key: 'bookingReference', label: 'Reference', mono: true },
@@ -401,7 +480,7 @@ export const RESOURCES = {
       { key: 'status', label: 'Status', type: 'badge' },
     ],
     statusFilter: { key: 'status', options: STATUS_TAXI },
-    actions: [{ key: 'update', label: 'Update', title: 'Update taxi booking', fields: taxiBookingFields, method: 'PUT', path: (row) => `admin/taxi/bookings/${row.id}`, success: 'Taxi booking updated' }],
+    actions: [{ key: 'cancel', label: 'Cancel ride', title: 'Cancel this ride', fields: [REASON_FIELD], method: 'POST', path: (row) => `admin/dispatch/${row.id}/cancel`, success: 'Ride cancelled', when: (row) => !['COMPLETED', 'CANCELLED'].includes(row.status) }],
   },
 
   destinations: catalogResource({
@@ -497,6 +576,12 @@ export const RESOURCES = {
     statusKey: 'scheduleStatus',
     statusOptions: options('scheduled', 'cancelled', 'completed'),
     removeWhen: (row) => row.scheduleStatus === 'scheduled',
+    remove: {
+      label: 'Cancel departure',
+      title: 'Cancel this departure?',
+      message: (row) => `It leaves search results.${Number(row.seatsSold) ? ` ${row.seatsSold} booked seat(s) are cancelled,` : ' Any bookings are cancelled,'} paid ones get a full refund request, and passengers are told.`,
+      success: 'Departure cancelled',
+    },
     columns: [
       { key: 'route', label: 'Route' },
       { key: 'bus', label: 'Vehicle' },
@@ -523,9 +608,9 @@ export const RESOURCES = {
     ],
     statusFilter: { key: 'status', options: options('PENDING', 'CONFIRMED', 'CANCELLED', 'COMPLETED') },
     actions: [{
-      key: 'update', label: 'Update', title: 'Update bus booking', fields: busBookingFields, method: 'PUT', path: (row) => `admin/bus-bookings/${row.id}`, success: 'Bus booking updated',
+      key: 'update', label: 'Update', title: 'Update bus booking', fields: bookingFields, method: 'PUT', path: (row) => `admin/bus-bookings/${row.id}`, success: 'Bus booking updated',
       when: (row) => row.status !== 'CANCELLED',
-    }],
+    }, cancelAction((row) => `admin/cancellations/bus/${row.id}`, (row) => ['PENDING', 'CONFIRMED'].includes(row.status))],
   },
 
   users: {
@@ -653,6 +738,7 @@ export const ADMIN_NAV = [
   { group: 'Bookings', items: [
     { href: '/admin/bookings', label: 'Flight bookings' },
     { href: '/admin/payments', label: 'Payments' },
+    { href: '/admin/refunds', label: 'Refunds' },
     { href: '/admin/hotel-reservations', label: 'Hotel reservations' },
     { href: '/admin/taxi-bookings', label: 'Taxi bookings' },
     { href: '/admin/bus-bookings', label: 'Bus bookings' },
@@ -667,10 +753,12 @@ export const ADMIN_NAV = [
   { group: 'Inventory', items: [
     { href: '/admin/hotels', label: 'Hotels' },
     { href: '/admin/taxi-routes', label: 'Taxi routes' },
+    { href: '/admin/taxi-vehicles', label: 'Vehicle types' },
   ] },
   { group: 'Site content', items: [
     { href: '/admin/destinations', label: 'Destinations' },
     { href: '/admin/testimonials', label: 'Testimonials' },
+    { href: '/admin/banners', label: 'Banners' },
     { href: '/admin/newsletter-subscribers', label: 'Newsletter' },
   ] },
   { group: 'System', items: [

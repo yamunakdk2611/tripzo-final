@@ -59,8 +59,8 @@ export function PlanEditor({ saved, saving, onSave, onCancel }) {
 
   return (
     <form onSubmit={submit} noValidate className="space-y-6">
-      <div className="rounded-3xl bg-white p-5 ring-1 ring-[#E2E8F0] sm:p-6">
-        <h2 className="text-lg font-extrabold text-[#012438]">Edit your plan</h2>
+      <div className="rounded-2xl bg-white p-5 ring-1 ring-line sm:p-6">
+        <h2 className="text-lg font-bold text-navy">Edit your plan</h2>
         <div className="mt-4 grid gap-4 sm:grid-cols-[1fr_12rem]">
           <Field label="Title">
             <Input value={title} maxLength={PLANNER_LIMITS.titleChars} onChange={(event) => setTitle(event.target.value)} />
@@ -75,9 +75,9 @@ export function PlanEditor({ saved, saving, onSave, onCancel }) {
       </div>
 
       {plan.days.map((day, dayIndex) => (
-        <fieldset key={day.day} className="rounded-3xl bg-white p-5 ring-1 ring-[#E2E8F0] sm:p-6">
+        <fieldset key={day.day} className="rounded-2xl bg-white p-5 ring-1 ring-line sm:p-6">
           <legend className="sr-only">Day {day.day}</legend>
-          <p className="text-xs font-bold uppercase tracking-wider text-[#0193E8]">Day {day.day}</p>
+          <p className="text-xs font-bold uppercase tracking-wider text-leaf">Day {day.day}</p>
           <div className="mt-2 grid gap-4 sm:grid-cols-2">
             <Field label="Day title">
               <Input value={day.title} maxLength={160} onChange={(event) => updateDay(dayIndex, (current) => ({ ...current, title: event.target.value }))} />
@@ -89,7 +89,7 @@ export function PlanEditor({ saved, saving, onSave, onCancel }) {
 
           <div className="mt-5 space-y-4">
             {day.activities.map((activity, activityIndex) => (
-              <div key={activityIndex} className="rounded-2xl bg-[#F4F8FD] p-4">
+              <div key={activityIndex} className="rounded-2xl bg-mist p-4">
                 <div className="grid gap-3 sm:grid-cols-[9rem_1fr_auto] sm:items-end">
                   <Field label="When">
                     <Select value={activity.time} onChange={(event) => updateActivity(dayIndex, activityIndex, 'time', event.target.value)}>
@@ -177,9 +177,9 @@ export function PlanEditor({ saved, saving, onSave, onCancel }) {
         </fieldset>
       ))}
 
-      <fieldset className="rounded-3xl bg-white p-5 ring-1 ring-[#E2E8F0] sm:p-6">
+      <fieldset className="rounded-2xl bg-white p-5 ring-1 ring-line sm:p-6">
         <legend className="sr-only">Budget</legend>
-        <p className="text-lg font-extrabold text-[#012438]">Budget ({saved.currency}, whole group)</p>
+        <p className="text-lg font-bold text-navy">Budget ({saved.currency}, whole group)</p>
         <div className="mt-4 grid gap-4 sm:grid-cols-3">
           {BUDGET_LINES.map((line) => (
             <Field key={line.key} label={line.label}>
@@ -193,7 +193,7 @@ export function PlanEditor({ saved, saving, onSave, onCancel }) {
             </Field>
           ))}
         </div>
-        <p className="mt-4 text-sm font-bold text-[#012438]">Estimated total: {formatMoney(budgetTotal(plan.budget), saved.currency)}</p>
+        <p className="mt-4 text-sm font-bold text-navy">Estimated total: {formatMoney(budgetTotal(plan.budget), saved.currency)}</p>
         <Field label="Budget notes" className="mt-4">
           <Textarea rows={2} maxLength={600} value={plan.budget.notes} onChange={(event) => setPlan({ ...plan, budget: { ...plan.budget, notes: event.target.value } })} />
         </Field>
@@ -208,7 +208,7 @@ export function PlanEditor({ saved, saving, onSave, onCancel }) {
         </Notice>
       ) : null}
 
-      <div className="sticky bottom-4 z-10 flex flex-wrap gap-3 rounded-2xl bg-white/95 p-3 shadow-lg ring-1 ring-[#E2E8F0] backdrop-blur">
+      <div className="sticky bottom-4 z-10 flex flex-wrap gap-3 rounded-2xl bg-white/95 p-3 shadow-lg ring-1 ring-line">
         <Button type="submit" variant="accent" loading={saving}>
           <Save /> Save changes
         </Button>

@@ -66,7 +66,7 @@ export default function SavedPlanPage({ id }) {
 
   return (
     <Container className="max-w-6xl py-10 sm:py-14">
-      <Link href="/planner" className="no-print inline-flex items-center gap-1.5 text-sm font-bold text-[#0193E8] hover:underline">
+      <Link href="/planner" className="no-print inline-flex items-center gap-1.5 text-sm font-bold text-leaf hover:underline">
         <ArrowLeft className="size-4" aria-hidden="true" /> Trip planner
       </Link>
 
@@ -75,7 +75,7 @@ export default function SavedPlanPage({ id }) {
 
         {!customerLoading && !customer ? (
           <>
-            <h1 className="text-3xl font-extrabold tracking-tight text-[#012438]">Your trip plan</h1>
+            <h1 className="text-3xl font-bold tracking-tight text-navy">Your trip plan</h1>
             <Notice title="Sign in to see this plan">Saved trip plans are kept in the account that saved them.</Notice>
             <AuthPanel />
           </>
@@ -123,12 +123,12 @@ export default function SavedPlanPage({ id }) {
                     </>
                   }
                 />
-                <div className="no-print flex flex-wrap items-center justify-between gap-3 text-sm text-[#17202A]/60">
+                <div className="no-print flex flex-wrap items-center justify-between gap-3 text-sm text-ink/60">
                   <p>
                     Saved {formatDate(saved.createdAt)}
                     {saved.updatedAt !== saved.createdAt ? ` · last changed ${formatDate(saved.updatedAt)}` : ''}
                   </p>
-                  <Button variant="ghost" size="sm" className="text-red-700 hover:bg-red-50" onClick={() => setConfirmDelete(true)}>
+                  <Button variant="ghost" size="sm" className="text-navy hover:bg-mist" onClick={() => setConfirmDelete(true)}>
                     <Trash2 /> Delete plan
                   </Button>
                 </div>
