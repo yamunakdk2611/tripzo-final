@@ -15,7 +15,7 @@ import { Suspense, useMemo, useRef, useState } from 'react';
 
 import { Container } from '@/components/common/Container';
 import { HeroPanel, PageHero } from '@/components/common/PageHero';
-import { PhotoCredit } from '@/components/common/PhotoCredit';
+// import { PhotoCredit } from '@/components/common/PhotoCredit';
 import { Field, Input, Select } from '@/components/common/form';
 import { WhyTripzo } from '@/components/common/WhyTripzo';
 import { SectionHeading } from '@/components/common/SectionHeading';
@@ -120,8 +120,7 @@ function StaysContent() {
         photo={PHOTOS.staysHero}
         eyebrow="Hotels & lodges"
         title="Find Your Favourite Place to Stay"
-        description="Hotels listed by their owners, with prices and room availability checked for your dates."
-      >
+        description="Hotels listed by their owners, with prices and room availability checked for your dates.">
         <HeroPanel features={FEATURES}>
           <form
             onSubmit={(event) => {
@@ -134,8 +133,7 @@ function StaysContent() {
               resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
             }}
             noValidate
-            aria-label="Search stays"
-          >
+            aria-label="Search stays">
             <div className="search-row grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr_auto]">
               <Field label="Where are you going?" className="col-span-2 sm:col-span-1">
                 <Select
@@ -152,7 +150,6 @@ function StaysContent() {
               </Field>
               <Field
                 label="Check-in"
-             
                 error={checkIn < today ? 'Must be today or later' : undefined}>
                 <Input
                   type="date"
@@ -163,7 +160,6 @@ function StaysContent() {
               </Field>
               <Field
                 label="Check-out"
-             
                 error={checkOut <= checkIn ? 'Must be after check-in' : undefined}>
                 <Input
                   type="date"
@@ -184,10 +180,15 @@ function StaysContent() {
                 </Select>
               </Field>
               <div className="search-cell col-span-2 flex p-2.5 lg:col-span-1">
-                <Button type="submit" variant="accent" size="lg" className="w-full" disabled={!datesValid}>
+                <Button
+                  type="submit"
+                  variant="accent"
+                  size="lg"
+                  className="w-full"
+                  disabled={!datesValid}>
                   <Search /> Search stays
                 </Button>
-            </div>
+              </div>
             </div>
           </form>
         </HeroPanel>
@@ -261,14 +262,16 @@ function StaysContent() {
                 sizes="(min-width: 1024px) 520px, 100vw"
                 className="object-cover"
               />
-              <PhotoCredit
+              {/* <PhotoCredit
                 credit={PHOTOS.staysEscape.credit}
                 sourceUrl={PHOTOS.staysEscape.sourceUrl}
                 className="absolute bottom-0 right-0 rounded-tl-lg bg-navy px-2.5 py-1.5 text-white"
-              />
+              /> */}
             </div>
             <div>
-              <h2 id="stays-cities-title" className="text-3xl font-bold leading-tight tracking-tight text-navy sm:text-4xl">
+              <h2
+                id="stays-cities-title"
+                className="text-3xl font-bold leading-tight tracking-tight text-navy sm:text-4xl">
                 More Than a Stay.
               </h2>
               <p className="mt-4 leading-relaxed text-ink/70">
@@ -292,17 +295,12 @@ function StaysContent() {
                         <BedDouble className="size-5" aria-hidden="true" />
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate font-bold text-navy">
-                          {name}
-                        </span>
+                        <span className="block truncate font-bold text-navy">{name}</span>
                         <span className="block text-xs text-ink/60">
                           {pluralize(count, 'stay')}
                         </span>
                       </span>
-                      <ChevronRight
-                        className="size-4 text-navy/50"
-                        aria-hidden="true"
-                      />
+                      <ChevronRight className="size-4 text-navy/50" aria-hidden="true" />
                     </button>
                   </li>
                 );

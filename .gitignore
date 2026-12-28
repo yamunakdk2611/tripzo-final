@@ -14,6 +14,8 @@ dist/
 .env.*
 env.local
 !.env.example
+env.example
+
 
 # Private uploads (driver documents, support evidence). Back these up with the database; never commit them.
 storage/

@@ -1,10 +1,9 @@
 // Hotel and taxi booking checks against TEST rows (a TEST hotel with one room type, a TEST taxi route, stays-test-* users).
 // Deletes only what it created.
 import { randomUUID } from 'node:crypto';
-import mysql from 'mysql2/promise';
+import db from './scripts/db.js';
 
 const BASE = 'http://localhost:3100';
-const db = await mysql.createConnection({ host: process.env.DB_HOST, port: +process.env.DB_PORT || 3306, user: process.env.DB_USER, password: process.env.DB_PASSWORD, database: process.env.DB_NAME, dateStrings: true });
 const results = [];
 const check = (name, ok, detail = '') => { results.push({ name, ok: Boolean(ok) }); console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${!ok && detail ? `  (${detail})` : ''}`); };
 async function call(method, path, { body, cookie } = {}) {

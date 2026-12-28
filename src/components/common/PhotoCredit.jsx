@@ -7,7 +7,11 @@ export function PhotoCredit({ credit, sourceUrl, className }) {
     <p className={cn('text-[11px] leading-tight', className)}>
       Photo:{' '}
       {sourceUrl ? (
-        <a href={sourceUrl} target="_blank" rel="noopener noreferrer" className="underline decoration-current/40 underline-offset-2 hover:decoration-current">
+        <a
+          href={sourceUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="underline decoration-current/40 underline-offset-2 hover:decoration-current">
           {credit}
           <span className="sr-only"> (opens in a new tab)</span>
         </a>

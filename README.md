@@ -4,10 +4,10 @@ Tripzo is a single Next.js App Router application for searching stored Nepal fli
 
 ## Run locally
 
-Requirements: Node.js 20.9+ and a MySQL database (default name `tripzo`).
+Requirements: Node.js 20.9+ and a MySQL-compatible database (the default database name is `tripzo`).
 
 1. Copy `.env.example` to `.env.local` and edit the local copy (PowerShell: `Copy-Item .env.example .env.local`).
-2. Set `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, and a private `ADMIN_JWT_SECRET` of at least 32 characters. For the trip planner, also set `ANTHROPIC_API_KEY` (see **AI trip planner**). `DB_HOST` is a hostname MySQL accepts for that user (usually `localhost`), and `DB_USER` is the bare user name (`root`, not `root@localhost`).
+2. Set `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, `DB_SSL`, and a private `ADMIN_JWT_SECRET` of at least 32 characters. For TiDB Cloud, use the endpoint host, port `4000`, the complete TiDB username, and `DB_SSL=true`. Remote connections require TLS 1.2+ with certificate verification enabled; Node.js uses its trusted root certificates, which include TiDB Cloud's ISRG Root X1 CA. For local MySQL, set the local host/port/user explicitly and use `DB_SSL=false`. For the trip planner, also set `ANTHROPIC_API_KEY` (see **AI trip planner**).
 3. Run `npm run db:migrate`, then `npm run admin:create` (see below).
 4. Install and start the application:
 
@@ -26,11 +26,11 @@ Uploaded banner images are stored outside `public/` under `storage/uploads/banne
 
 ## Database and admin commands
 
-These read `.env.local` (Node's `--env-file`), so create it first.
+These read `.env.local` (Node's `--env-file`), so create it first. For Vercel, add the same database variables (`DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, and `DB_SSL`) in the project environment settings; do not add a `NEXT_PUBLIC_` prefix or commit the password.
 
 | Command | Purpose |
 |---|---|
-| `npm run db:check` | Test the MySQL connection |
+| `npm run db:check` | Test the MySQL-compatible database connection |
 | `npm run db:migrate` | Create the core tables, then add the booking, admin, hotel, taxi, bus, destination, trip-plan and page-banner tables/columns (idempotent; safe to re-run) |
 | `npm run admin:create` | Create the first administrator from `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` (12+ chars). Remove `ADMIN_PASSWORD` afterwards |
 | `npm run admin:reset-password` | Set a new password for the active admin `ADMIN_EMAIL` |

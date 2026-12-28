@@ -2,7 +2,7 @@ import { BedDouble, Bus, CarTaxiFront, Plane } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
 
-import { PhotoCredit } from '@/components/common/PhotoCredit';
+// import { PhotoCredit } from '@/components/common/PhotoCredit';
 import { buttonVariants } from '@/components/ui/button-variants';
 import { PHOTOS } from '@/lib/photo-credits';
 
@@ -71,11 +71,17 @@ function ServiceCard({ service }) {
         <p className="mb-4 mt-2 text-base leading-relaxed text-ink/70">{text}</p>
         <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
           <p className="text-sm font-bold text-leaf-strong">{note}</p>
-          <span aria-hidden="true" className={buttonVariants({ variant: 'outline', size: 'sm', className: 'group-hover:bg-mist' })}>
+          <span
+            aria-hidden="true"
+            className={buttonVariants({
+              variant: 'outline',
+              size: 'sm',
+              className: 'group-hover:bg-mist',
+            })}>
             {cta}
           </span>
         </div>
-        <PhotoCredit credit={photo.credit} sourceUrl={photo.sourceUrl} className="relative z-10 mt-3 w-fit text-ink/65" />
+        {/* <PhotoCredit credit={photo.credit} sourceUrl={photo.sourceUrl} className="relative z-10 mt-3 w-fit text-ink/65" /> */}
       </div>
     </li>
   );

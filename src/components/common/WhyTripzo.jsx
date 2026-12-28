@@ -2,7 +2,7 @@ import { Database, RefreshCw, ShieldCheck, UserRound } from 'lucide-react';
 import Image from 'next/image';
 
 import { Container } from '@/components/common/Container';
-import { PhotoCredit } from '@/components/common/PhotoCredit';
+// import { PhotoCredit } from '@/components/common/PhotoCredit';
 import { PHOTOS } from '@/lib/photo-credits';
 
 const REASONS = [
@@ -33,7 +33,9 @@ export function WhyTripzo() {
   const photo = PHOTOS.whyTripzo;
 
   return (
-    <section aria-labelledby="why-title" className="relative isolate mt-12 bg-navy py-12 sm:mt-16 sm:py-16">
+    <section
+      aria-labelledby="why-title"
+      className="relative isolate mt-12 bg-navy py-12 sm:mt-16 sm:py-16">
       <Image
         src={photo.src}
         alt={photo.alt}
@@ -45,7 +47,9 @@ export function WhyTripzo() {
       <div aria-hidden="true" className="absolute inset-0 -z-10 bg-navy/60" />
       <Container>
         <div className="text-center text-white">
-          <h2 id="why-title" className="text-balance text-3xl font-bold tracking-tight sm:text-4xl">
+          <h2
+            id="why-title"
+            className="text-balance text-3xl font-bold tracking-tight sm:text-4xl">
             Why choose Tripzo?
           </h2>
           <p className="mt-2 text-lg">Travel across Nepal with bookings you can check.</p>
@@ -62,7 +66,7 @@ export function WhyTripzo() {
           ))}
         </ul>
       </Container>
-      <PhotoCredit credit={photo.credit} sourceUrl={photo.sourceUrl} className="absolute bottom-0 right-0 rounded-tl-lg bg-navy px-2.5 py-1.5 text-white" />
+      {/* <PhotoCredit credit={photo.credit} sourceUrl={photo.sourceUrl} className="absolute bottom-0 right-0 rounded-tl-lg bg-navy px-2.5 py-1.5 text-white" /> */}
     </section>
   );
 }

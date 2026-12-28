@@ -4,13 +4,12 @@
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import mysql from 'mysql2/promise';
+import db from './scripts/db.js';
 
 const BASE = 'http://localhost:3100';
 const OUT = process.argv[2];
 const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
 mkdirSync(OUT, { recursive: true });
-const db = await mysql.createConnection({ host: process.env.DB_HOST, port: +process.env.DB_PORT || 3306, user: process.env.DB_USER, password: process.env.DB_PASSWORD, database: process.env.DB_NAME });
 const results = [];
 const check = (name, ok, detail = '') => { results.push({ name, ok: Boolean(ok) }); console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${!ok && detail ? `  (${detail})` : ''}`); };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
