@@ -27,6 +27,7 @@ export function operatingDaysLabel(days) {
 export function scheduleValidity(flight) {
   if (flight.validFrom === flight.validUntil) return 'One-off flight on this date';
   const days = operatingDaysLabel(flight.operatingDays);
+  if (!flight.validUntil) return `${days || 'Daily'} from ${formatDate(flight.validFrom)} · no end date`;
   return `${days ? `${days === 'Daily' ? 'Daily' : days}, ` : ''}${formatDate(flight.validFrom)} – ${formatDate(flight.validUntil)}`;
 }
 

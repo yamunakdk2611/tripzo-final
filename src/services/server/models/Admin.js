@@ -51,7 +51,7 @@ const Admin = {
               dep.country_code AS fromCountry, arr.country_code AS toCountry,
               DATE_FORMAT(fs.departure_at, '%Y-%m-%dT%H:%i') AS departureAt,
               DATE_FORMAT(fs.arrival_at, '%Y-%m-%dT%H:%i') AS arrivalAt,
-              DATE_FORMAT(COALESCE(fs.effective_until, fs.departure_at), '%Y-%m-%d') AS effectiveUntil,
+              DATE_FORMAT(fs.effective_until, '%Y-%m-%d') AS effectiveUntil,
               fs.data_source AS dataSource, fs.source_url AS sourceUrl, DATE_FORMAT(fs.source_checked_on, '%Y-%m-%d') AS sourceCheckedOn,
               f.amount AS price, f.currency, f.fare_status AS fareStatus,
               (SELECT COUNT(*) FROM fares fc WHERE fc.flight_schedule_id = fs.id AND fc.fare_status = 'published') AS publishedFares,
@@ -95,7 +95,11 @@ const Admin = {
         ? iso.replace("T", " ")
         : null;
     };
-    const isDate = (value) => /^\d{4}-\d{2}-\d{2}$/.test(value) && new Date(`${value}T00:00:00Z`).toISOString().startsWith(value);
+    const isDate = (value) => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+      const parsed = new Date(`${value}T00:00:00Z`);
+      return !Number.isNaN(parsed.valueOf()) && parsed.toISOString().startsWith(value);
+    };
     const departure = localDateTime(input.departureAt);
     const arrival = localDateTime(input.arrivalAt);
     const flightNumber = String(input.flightNumber || "").trim().toUpperCase();
@@ -109,9 +113,11 @@ const Admin = {
     if (!["scheduled", "cancelled", "completed"].includes(scheduleStatus)) throw new HttpError(400, "Choose a valid schedule status.");
 
     const effectiveFrom = departure.slice(0, 10);
-    const effectiveUntil = String(input.effectiveUntil || "").trim() || effectiveFrom;
-    if (!isDate(effectiveUntil) || effectiveUntil < effectiveFrom) throw new HttpError(400, "“Runs until” must be on or after the first departure date.");
-    if (effectiveUntil > `${Number(effectiveFrom.slice(0, 4)) + 2}${effectiveFrom.slice(4)}`) throw new HttpError(400, "A schedule can run for at most two years.");
+    const effectiveUntilInput = String(input.effectiveUntil || "").trim();
+    const effectiveUntil = effectiveUntilInput || null;
+    if (effectiveUntil && (!isDate(effectiveUntil) || effectiveUntil < effectiveFrom)) {
+      throw new HttpError(400, "“Runs until” must be a valid date on or after the first departure date.");
+    }
     const weekday = new Date(`${effectiveFrom}T00:00:00Z`).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" });
     const operatingDays = Array.isArray(input.operatingDays) && input.operatingDays.length ? [...new Set(input.operatingDays)] : [weekday];
     if (operatingDays.some((day) => !validDays.includes(day))) throw new HttpError(400, "Choose valid operating days.");

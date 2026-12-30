@@ -18,6 +18,8 @@ const schema = z
   .object({
     tripType: z.enum(['one_way', 'round_trip']),
     scope: z.enum(['domestic', 'international']),
+    departureMode: z.enum(['any', 'specific']),
+    departureTime: z.string(),
     from: z.string().min(1, 'Choose where you fly from'),
     to: z.string().min(1, 'Choose your destination'),
     date: z
@@ -30,6 +32,10 @@ const schema = z
     infants: z.number().int().min(0).max(MAX_SEATED),
   })
   .refine((values) => values.from !== values.to, { path: ['to'], message: 'Departure and destination must differ' })
+  .refine((values) => values.departureMode === 'any' || /^([01]\d|2[0-3]):[0-5]\d$/.test(values.departureTime), {
+    path: ['departureTime'],
+    message: 'Enter a time or choose Any Time',
+  })
   .refine((values) => values.tripType === 'one_way' || values.returnDate, { path: ['returnDate'], message: 'Pick a return date' })
   .refine((values) => values.tripType === 'one_way' || !values.returnDate || values.returnDate >= values.date, {
     path: ['returnDate'],
@@ -86,7 +92,7 @@ export function FlightSearchForm({ airports, defaultValues, searching, onSearch 
     setValue,
     formState: { errors },
   } = useForm({ resolver: zodResolver(schema), defaultValues });
-  const [tripType, scope, from, date] = useWatch({ control, name: ['tripType', 'scope', 'from', 'date'] });
+  const [tripType, scope, from, date, departureMode] = useWatch({ control, name: ['tripType', 'scope', 'from', 'date', 'departureMode'] });
   const { origins, destinations } = airportChoices(airports, scope, from);
   const hasInternational = airports.some((airport) => airport.country_code !== NEPAL);
 
@@ -137,14 +143,24 @@ export function FlightSearchForm({ airports, defaultValues, searching, onSearch 
             ]}
           />
         ) : null}
+        <Segmented
+          legend="Departure time preference"
+          name="departureMode"
+          value={departureMode}
+          onChange={(value) => setValue('departureMode', value, { shouldValidate: true })}
+          options={[
+            { value: 'any', label: 'Any Time' },
+            { value: 'specific', label: 'Near a time' },
+          ]}
+        />
       </div>
 
       <div
         className={cn(
           'search-row grid-cols-2',
           tripType === 'round_trip'
-            ? 'md:grid-cols-5 xl:grid-cols-[3.4fr_1.15fr_1.15fr_0.95fr_1.05fr_1.15fr_auto]'
-            : 'md:grid-cols-4 xl:grid-cols-[3.4fr_1.15fr_0.95fr_1.05fr_1.15fr_auto]',
+            ? 'md:grid-cols-6 xl:grid-cols-[2.8fr_1fr_1fr_1.2fr_0.85fr_0.9fr_0.95fr_auto]'
+            : 'md:grid-cols-5 xl:grid-cols-[3fr_1.05fr_1.25fr_0.85fr_0.9fr_0.95fr_auto]',
         )}
       >
         <div className="swap-pair relative col-span-full grid gap-px sm:grid-cols-2 xl:col-span-1">
@@ -182,6 +198,15 @@ export function FlightSearchForm({ airports, defaultValues, searching, onSearch 
             <Input type="date" min={date || todayInNepal()} invalid={!!errors.returnDate} {...register('returnDate')} />
           </Field>
         ) : null}
+        <Field label="Time at departure airport" error={errors.departureTime?.message}>
+          <Input
+            type="time"
+            step="60"
+            disabled={departureMode === 'any'}
+            invalid={!!errors.departureTime}
+            {...register('departureTime')}
+          />
+        </Field>
         <Field label="Adults (12+)" className={tripType === 'round_trip' ? 'max-md:col-span-2' : undefined} error={errors.adults?.message}>
           <Select {...register('adults', { valueAsNumber: true })}>
             {range(1, MAX_SEATED).map((count) => (

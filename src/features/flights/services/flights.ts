@@ -15,6 +15,8 @@ export interface FlightSearchQuery {
   to: string;
   date: string;
   cabinClass?: CabinClass;
+  departureTime?: string;
+  seatsNeeded?: number;
 }
 
 export interface FlightLegSelection {
@@ -26,20 +28,28 @@ export interface FlightLegSelection {
 export const flightsService = {
   airports: async (): Promise<Airport[]> =>
     (await api.get<ApiData<Airport[]>>(endpoints.airports)).data,
-  search: async ({ from, to, date, cabinClass }: FlightSearchQuery): Promise<FlightOption[]> =>
+  search: async ({ from, to, date, cabinClass, departureTime, seatsNeeded }: FlightSearchQuery): Promise<FlightOption[]> =>
     (
       await api.get<ApiData<FlightOption[]>>(endpoints.flights.search, {
-        query: { from, to, date, ...(cabinClass ? { cabinClass } : {}) },
+        query: {
+          from,
+          to,
+          date,
+          ...(cabinClass ? { cabinClass } : {}),
+          ...(departureTime ? { departureTime } : {}),
+          ...(seatsNeeded ? { seatsNeeded: String(seatsNeeded) } : {}),
+        },
       })
     ).data,
   /** The chosen flight(s) and fare(s), re-checked by the server, plus the fee rates for the price preview. */
-  checkout: async (outbound: FlightLegSelection, inbound?: FlightLegSelection | null): Promise<FlightCheckout> =>
+  checkout: async (outbound: FlightLegSelection, inbound?: FlightLegSelection | null, seatsNeeded = 1): Promise<FlightCheckout> =>
     (
       await api.get<ApiData<FlightCheckout>>(endpoints.flights.checkout, {
         query: {
           outFlightId: String(outbound.flightId),
           outFareId: String(outbound.fareId),
           outDate: outbound.date,
+          seatsNeeded: String(seatsNeeded),
           ...(inbound ? { retFlightId: String(inbound.flightId), retFareId: String(inbound.fareId), retDate: inbound.date } : {}),
         },
       })

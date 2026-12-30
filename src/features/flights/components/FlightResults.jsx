@@ -59,9 +59,15 @@ function sortFlights(flights, sort) {
   const cheapest = Math.min(...bookable.map(price)) || 1;
   const quickest = Math.min(...bookable.map(minutes).filter(Number.isFinite)) || 1;
   const score = (flight) => price(flight) / cheapest + (Number.isFinite(minutes(flight)) ? minutes(flight) / quickest : 2);
-  const key = { cheapest: price, quickest: minutes, best: score }[sort];
+  const departure = (flight) => {
+    const [hour = 0, minute = 0] = String(flight.dep || '').split(':').map(Number);
+    return hour * 60 + minute;
+  };
+  const difference = (flight) => Math.abs(Number(flight.departureTimeDifferenceMinutes || 0));
+  const key = { departure, closest: difference, cheapest: price, quickest: minutes, best: score }[sort];
   return [...flights].sort((a, b) => {
     if (isBookable(a) !== isBookable(b)) return isBookable(a) ? -1 : 1;
+    if (sort === 'closest') return key(a) - key(b) || departure(a) - departure(b) || price(a) - price(b);
     return key(a) - key(b) || price(a) - price(b) || String(a.departsAt).localeCompare(String(b.departsAt));
   });
 }
@@ -99,14 +105,21 @@ function CheckOption({ label, hint, checked, onChange }) {
  * "load more". Everything is derived from the flights the API returned for this search.
  * `lockedCabin` restricts a return search to the cabin chosen for the outbound flight.
  */
-export function FlightResults({ flights: allFlights, onSelect, lockedCabin = null }) {
-  const [sort, setSort] = useState('cheapest');
+export function FlightResults({ flights: allFlights, departureTime = '', onSelect, lockedCabin = null }) {
+  const [sort, setSort] = useState(departureTime ? 'closest' : 'departure');
   const [cabins, setCabins] = useState([]);
   const [airlines, setAirlines] = useState([]);
   const [durations, setDurations] = useState([]);
   const [bands, setBands] = useState([]);
   const [visible, setVisible] = useState(PAGE_SIZE);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const sortOptions = useMemo(
+    () => [
+      { id: departureTime ? 'closest' : 'departure', label: departureTime ? 'Closest' : 'Departure time' },
+      ...SORTS,
+    ],
+    [departureTime],
+  );
 
   const cabinOptions = useMemo(() => {
     const present = new Set(allFlights.flatMap((flight) => flight.fares.map((fare) => fare.cabinClass)));
@@ -162,8 +175,8 @@ export function FlightResults({ flights: allFlights, onSelect, lockedCabin = nul
 
   const sorted = useMemo(() => sortFlights(filtered, sort), [filtered, sort]);
   const leaders = useMemo(
-    () => Object.fromEntries(SORTS.map(({ id }) => [id, sortFlights(filtered, id).find(isBookable) || null])),
-    [filtered],
+    () => Object.fromEntries(sortOptions.map(({ id }) => [id, sortFlights(filtered, id).find(isBookable) || null])),
+    [filtered, sortOptions],
   );
 
   const activeFilters = cabins.length + airlines.length + durations.length + bands.length;
@@ -260,8 +273,8 @@ export function FlightResults({ flights: allFlights, onSelect, lockedCabin = nul
       </aside>
 
       <div className="min-w-0 space-y-4">
-        <div role="group" aria-label="Sort results" className="grid grid-cols-3 gap-1 rounded-2xl bg-white p-1 ring-1 ring-line">
-          {SORTS.map(({ id, label }) => {
+        <div role="group" aria-label="Sort results" className="grid grid-cols-2 gap-1 rounded-2xl bg-white p-1 ring-1 ring-line sm:grid-cols-4">
+          {sortOptions.map(({ id, label }) => {
             const leader = leaders[id];
             const active = sort === id;
             return (
@@ -313,7 +326,7 @@ export function FlightResults({ flights: allFlights, onSelect, lockedCabin = nul
               <li key={flight.id}>
                 <FlightCard
                   flight={flight}
-                  highlight={index === 0 && isBookable(flight) ? SORTS.find((item) => item.id === sort).label : null}
+                  highlight={index === 0 && isBookable(flight) ? sortOptions.find((item) => item.id === sort)?.label : null}
                   onSelect={onSelect}
                 />
               </li>

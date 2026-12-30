@@ -72,7 +72,8 @@ function weekday(date) {
 
 /** The first date on or after `from` that the schedule operates, or null if none before `until`. */
 function firstOperatingDate(from, until, days) {
-  for (let time = Date.parse(`${from}T00:00:00Z`); time <= Date.parse(`${until}T00:00:00Z`); time += 86400000) {
+  const lastDate = until || new Date(Date.parse(`${from}T00:00:00Z`) + 6 * 86400000).toISOString().slice(0, 10);
+  for (let time = Date.parse(`${from}T00:00:00Z`); time <= Date.parse(`${lastDate}T00:00:00Z`); time += 86400000) {
     const date = new Date(time).toISOString().slice(0, 10);
     if (days.includes(weekday(date))) return date;
   }
@@ -96,8 +97,10 @@ function validateRow(record, line) {
   if (!/^[A-Z]{3}$/.test(from) || !/^[A-Z]{3}$/.test(to) || from === to) errors.push("from_iata and to_iata must be two different airport codes");
   if (!isTime(value("departure_time")) || !isTime(value("arrival_time"))) errors.push("times must be HH:MM (24-hour, local to each airport)");
   if (![0, 1, 2].includes(dayOffset)) errors.push("arrival_day_offset must be 0, 1 or 2");
-  if (!isDate(value("valid_from")) || !isDate(value("valid_until")) || value("valid_until") < value("valid_from")) {
-    errors.push("valid_from and valid_until must be dates (YYYY-MM-DD), with valid_until on or after valid_from");
+  const validFrom = value("valid_from");
+  const validUntil = value("valid_until");
+  if (!isDate(validFrom) || (validUntil && (!isDate(validUntil) || validUntil < validFrom))) {
+    errors.push("valid_from must be a date (YYYY-MM-DD); valid_until is optional and must be on or after valid_from when provided");
   }
   if (!days) errors.push('operating_days must be "Daily" or day names such as "Mon Wed Fri"');
   if (!["scheduled", "cancelled"].includes(status)) errors.push("status must be scheduled or cancelled");
@@ -106,7 +109,7 @@ function validateRow(record, line) {
   if (!isDate(value("checked_on"))) errors.push("checked_on must be the date (YYYY-MM-DD) the source was checked");
 
   if (errors.length) return { line, errors };
-  const firstDate = firstOperatingDate(value("valid_from"), value("valid_until"), days);
+  const firstDate = firstOperatingDate(validFrom, validUntil, days);
   if (!firstDate) return { line, errors: ["the schedule has no operating day between valid_from and valid_until"] };
   if (!dayOffset && value("arrival_time") <= value("departure_time")) {
     return { line, errors: ["arrival_time is not after departure_time; set arrival_day_offset for an overnight arrival"] };
@@ -120,8 +123,8 @@ function validateRow(record, line) {
     to,
     departureAt: `${firstDate} ${value("departure_time")}:00`,
     arrivalAt: `${arrivalDate} ${value("arrival_time")}:00`,
-    validFrom: value("valid_from"),
-    validUntil: value("valid_until"),
+    validFrom,
+    validUntil: validUntil || null,
     days,
     aircraft: value("aircraft").slice(0, 80) || null,
     status,

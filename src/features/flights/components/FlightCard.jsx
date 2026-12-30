@@ -110,11 +110,25 @@ function FareRow({ fare, onSelect }) {
   );
 }
 
-/** One scheduled flight with its fares. A flight without a verified fare is listed but can't be booked. */
+/** One bookable scheduled flight, with its actual local times and fare choices. */
+function timeOffsetLabel(difference) {
+  if (difference === 0) return 'At the requested time';
+  const total = Math.abs(difference);
+  const hours = Math.floor(total / 60);
+  const minutes = total % 60;
+  const duration = [
+    hours ? `${hours} hour${hours === 1 ? '' : 's'}` : '',
+    minutes ? `${minutes} minute${minutes === 1 ? '' : 's'}` : '',
+  ].filter(Boolean).join(' ');
+  return `${duration} ${difference < 0 ? 'earlier' : 'later'} than requested`;
+}
+
 export function FlightCard({ flight, highlight, onSelect }) {
   const [open, setOpen] = useState(false);
   const faresId = useId();
   const offset = dayOffsetLabel(flight.arrivalDayOffset);
+  const timeDifference = flight.departureTimeDifferenceMinutes;
+  const timeDifferenceLabel = typeof timeDifference === 'number' ? timeOffsetLabel(timeDifference) : null;
 
   return (
     <article className="overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-line">
@@ -138,6 +152,7 @@ export function FlightCard({ flight, highlight, onSelect }) {
               <p className="text-xs font-bold text-ink/60">
                 {flight.fromCode} · {flight.fromCity}
               </p>
+              {timeDifferenceLabel ? <p className="mt-1 text-xs font-semibold text-leaf-strong">{timeDifferenceLabel}</p> : null}
             </div>
             <div className="text-center">
               <p className="text-xs font-bold text-ink/60">{formatDuration(flight.mins)}</p>

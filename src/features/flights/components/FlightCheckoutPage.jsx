@@ -72,7 +72,11 @@ function TripSummary({ checkout, party }) {
 export default function FlightCheckoutPage({ outbound, inbound, party }) {
   const router = useRouter();
   const { customer, loading: customerLoading, refresh } = useCustomer();
-  const checkoutRequest = useRequest(() => flightsService.checkout(outbound, inbound), [outbound.flightId, outbound.fareId, outbound.date, inbound?.flightId, inbound?.fareId, inbound?.date]);
+  const seatsNeeded = party.adults + party.children;
+  const checkoutRequest = useRequest(
+    () => flightsService.checkout(outbound, inbound, seatsNeeded),
+    [outbound.flightId, outbound.fareId, outbound.date, inbound?.flightId, inbound?.fareId, inbound?.date, seatsNeeded],
+  );
   const [stage, setStage] = useState('passengers');
   const [details, setDetails] = useState(null);
   const [booking, setBooking] = useState(false);

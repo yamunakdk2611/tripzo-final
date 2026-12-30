@@ -32,13 +32,14 @@ import { formatDate, formatMoney, isIsoDate, pluralize, todayInNepal } from '@/l
 import { PHOTOS } from '@/lib/photo-credits';
 import { errorMessage } from '@/services/api';
 
-const isValidQuery = ({ from, to, date, tripType, returnDate }) =>
+const isValidQuery = ({ from, to, date, tripType, returnDate, departureTime }) =>
   /^[A-Z]{3}$/.test(from) &&
   /^[A-Z]{3}$/.test(to) &&
   from !== to &&
   isIsoDate(date) &&
   date >= todayInNepal() &&
-  (tripType === 'one_way' || (isIsoDate(returnDate) && returnDate >= date));
+  (tripType === 'one_way' || (isIsoDate(returnDate) && returnDate >= date)) &&
+  (!departureTime || /^([01]\d|2[0-3]):[0-5]\d$/.test(departureTime));
 
 const FEATURES = [
   { icon: MapPinned, title: 'Domestic & international', text: 'Routes between the airports in Tripzo’s database' },
@@ -117,6 +118,8 @@ function FlightsContent() {
       from,
       to,
       date: params.get('date') || '',
+      departureTime: params.get('time') || '',
+      departureMode: params.get('time') ? 'specific' : 'any',
       returnDate: params.get('return') || '',
       ...partyFromParams(params),
     };
@@ -128,19 +131,21 @@ function FlightsContent() {
   useEffect(() => {
     if (!autoSearched.current && !airportsLoading && isValidQuery(initial)) {
       autoSearched.current = true;
-      searchOutbound(initial);
+      searchOutbound({ ...initial, seatsNeeded: initial.adults + initial.children });
     }
   }, [airportsLoading, initial, searchOutbound]);
 
   const runSearch = useCallback(
     (values) => {
       autoSearched.current = true;
+      const departureTime = values.departureMode === 'specific' ? values.departureTime : '';
       const queryString = new URLSearchParams({
         trip: values.tripType,
         scope: values.scope,
         from: values.from,
         to: values.to,
         date: values.date,
+        ...(departureTime ? { time: departureTime } : {}),
         ...(values.tripType === 'round_trip' ? { return: values.returnDate } : {}),
         adults: String(values.adults),
         children: String(values.children),
@@ -148,7 +153,7 @@ function FlightsContent() {
       });
       router.replace(`/flights?${queryString}`, { scroll: false });
       setOutbound(null);
-      searchOutbound(values);
+      searchOutbound({ ...values, departureTime, seatsNeeded: values.adults + values.children });
     },
     [router, searchOutbound],
   );
@@ -169,7 +174,13 @@ function FlightsContent() {
   function chooseOutbound(flight, fare) {
     if (query.tripType !== 'round_trip') return goToCheckout({ flight, fare });
     setOutbound({ flight, fare });
-    returnSearch.search({ from: query.to, to: query.from, date: query.returnDate, cabinClass: fare.cabinClass });
+    returnSearch.search({
+      from: query.to,
+      to: query.from,
+      date: query.returnDate,
+      cabinClass: fare.cabinClass,
+      seatsNeeded: query.adults + query.children,
+    });
     requestAnimationFrame(() => returnHeading.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   }
 
@@ -222,9 +233,20 @@ function FlightsContent() {
               {outbound ? (
                 <SelectedOutbound selection={outbound} onChange={() => setOutbound(null)} />
               ) : outboundItems.length === 0 ? (
-                <EmptyState icon={Plane} title="No scheduled flights on this date" description="Try another date or route. Tripzo lists only schedules stored in its database." />
+                <EmptyState
+                  icon={Plane}
+                  title={query.departureTime ? 'No bookable flights near that time' : 'No bookable flights on this date'}
+                  description={query.departureTime
+                    ? `No eligible flight is near ${query.departureTime}. Try another time or choose Any Time.`
+                    : 'Try another date or route. Tripzo lists flights with an available published fare and seats in its allocation.'}
+                />
               ) : (
-                <FlightResults key={`${query.from}-${query.to}-${query.date}`} flights={outboundItems} onSelect={chooseOutbound} />
+                <FlightResults
+                  key={`${query.from}-${query.to}-${query.date}-${query.departureTime || 'any'}`}
+                  flights={outboundItems}
+                  departureTime={query.departureTime}
+                  onSelect={chooseOutbound}
+                />
               )}
             </>
           ) : null}

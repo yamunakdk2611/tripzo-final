@@ -113,6 +113,8 @@ Saved plans open at `/planner/<id>` and are listed on the account page and below
 
 ## Flights
 
+Customers can choose Any Time or enter a local departure time. API callers send a manual time as `departureTime=HH:MM` to `GET /api/flights/search`; `seatsNeeded` optionally sets the seated-party size (1–9, default 1). Timed searches include bookable flights within `FLIGHT_SEARCH_WINDOW_MINUTES` (default 120 minutes), ordered by absolute time difference with earlier flights first for ties. Any Time results use departure-time order. Set `FLIGHT_SEARCH_WINDOW_MINUTES` in the server environment to change the window.
+
 **Search** (`GET /api/flights/search?from&to&date[&cabinClass]`) is open to everyone: one way or round trip, within Nepal or international, adults, children (2–11) and infants (under 2, on a lap; at most one per adult; at most 9 seated travellers). Results come only from `flight_schedules` and `fares`: flights that run on that weekday within the schedule's validity, that haven't left yet (each airport's time zone), with airline and logo, times local to each airport, duration, operating days, validity, data source, baggage, cancellation rules and every fare shown per cabin. The cabin filter offers only cabins that have fares.
 
 **Fare status** decides what can be booked:
@@ -123,13 +125,15 @@ Saved plans open at `/planner/<id>` and are listed on the account page and below
 | `unverified` | Estimated fare | No |
 | `expired`, or outside `valid_from`–`valid_until` | Hidden | No |
 
-A flight with no published fare is shown as a schedule only. Seat counts are Tripzo's own demo allocation (`seat_capacity`), not live airline availability.
+Customer search includes only flights with a valid published fare and remaining configured seats. Unverified fares remain visible as estimates only when the flight also has a published fare. Seat counts are Tripzo's own demo allocation (`seat_capacity`), not live airline availability.
 
 **Booking flow:** search → select flight and fare (then the return flight in the same cabin, leaving after the outbound lands) → `/flights/checkout` (passengers → review) → sign in → `POST /api/bookings` → `/flights/booking/REF` (pay) → itinerary. Passengers need a full name, date of birth matching their type on the travel date, nationality, and an ID for domestic adults; international flights need a passport number, issuing country and an expiry after the last flight. The server re-checks everything inside one transaction that locks the schedules, so two travellers can't take the last seat, a repeated `Idempotency-Key` returns the first booking, and an unverified or expired fare is refused (409). Unpaid bookings hold their places for 30 minutes.
 
 **Ownership:** `POST /api/bookings`, `GET /api/bookings/:reference` and every flight or bus payment route need the customer session that made the booking; anyone else gets 404. Admins can cancel an unpaid booking but can't confirm one: only a verified payment confirms it, and confirmation sets `confirmed_at` and an itinerary number (`ITN-` + 10 characters). The itinerary is printable, and says it is a Tripzo demo itinerary, not an airline e-ticket or PNR; no airline seat is reserved.
 
 **Admin:** **Flights** holds schedules (airline, route, local times, first date, last date, operating days, status, aircraft, baggage, seats Tripzo may sell, data source, source URL, date checked) and has no price. **Fares** holds the prices: cabin, fare name, adult fare, currency, source, status, validity, baggage, refundable, cancellation policy and conditions. Add airline logos under **Airlines**.
+
+Leave the schedule's end date empty to keep its recurrence active until it is cancelled. The CSV importer also accepts a blank `valid_until` field for a no-expiry schedule.
 
 **Schedule import:** `npm run flights:import -- schedules.csv` checks a CSV and prints what it would do; add `--apply` to write it in one transaction (all rows or none). Start from `scripts/flight-schedules.template.csv`. Columns: `airline_iata, flight_number, from_iata, to_iata, departure_time, arrival_time, arrival_day_offset, valid_from, valid_until, operating_days, aircraft, status, data_source, source_url, checked_on`. Times are local `HH:MM`, dates `YYYY-MM-DD`, `operating_days` is `Daily` or day names such as `Mon Wed Fri`; `arrival_day_offset` is 0–2 for overnight arrivals. Airlines and airports must already exist and be active. A row with the same airline, flight number, route and `valid_from` updates the existing schedule. The import never creates or changes fares: a schedule is not a price, so fares come only from an admin or a verified source. CAAN publishes live flight-status boards, not a downloadable timetable, so no schedule data ships with Tripzo.
 

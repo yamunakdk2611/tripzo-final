@@ -1,10 +1,16 @@
 import pool from "../db.js";
+import { hasCapacity, rankFlightTimes } from "./flightSearchRules.js";
 
 /** Unpaid bookings hold their seats this long; after that the seats are offered again. */
 export const HOLD_MINUTES = 30;
 export const CABIN_CLASSES = ["economy", "premium_economy", "business", "first"];
 export const NEPAL_COUNTRY = "NP";
 const NEPAL_ZONE = "Asia/Kathmandu";
+const configuredSearchWindow = Number(process.env.FLIGHT_SEARCH_WINDOW_MINUTES);
+export const FLIGHT_SEARCH_WINDOW_MINUTES =
+  process.env.FLIGHT_SEARCH_WINDOW_MINUTES?.trim() && Number.isFinite(configuredSearchWindow) && configuredSearchWindow >= 0 && configuredSearchWindow <= 1440
+    ? Math.floor(configuredSearchWindow)
+    : 120;
 
 export const holdsSeats = (alias) =>
   `(${alias}.booking_status IN ('CONFIRMED','COMPLETED') OR (${alias}.booking_status = 'PENDING_PAYMENT' AND ${alias}.created_at >= NOW() - INTERVAL ${HOLD_MINUTES} MINUTE))`;
@@ -66,7 +72,7 @@ const SCHEDULE_COLUMNS = `
   DATEDIFF(fs.arrival_at, fs.departure_at) AS arrivalDayOffset,
   fs.operating_days AS operatingDays,
   DATE_FORMAT(COALESCE(fs.effective_from, fs.departure_at), '%Y-%m-%d') AS validFrom,
-  DATE_FORMAT(COALESCE(fs.effective_until, fs.departure_at), '%Y-%m-%d') AS validUntil,
+  DATE_FORMAT(fs.effective_until, '%Y-%m-%d') AS validUntil,
   fs.data_source AS dataSource, fs.source_url AS sourceUrl, DATE_FORMAT(fs.source_checked_on, '%Y-%m-%d') AS sourceCheckedOn,
   fs.aircraft, fs.baggage_kg AS baggageKg, fs.cabin_baggage_kg AS cabinBaggageKg,
   fs.seat_capacity AS seatCapacity, fs.seat_rows AS seatRows, fs.seat_columns AS seatColumns,
@@ -82,7 +88,7 @@ const SCHEDULE_FROM = `
 const RUNS_ON_DATE = `
   fs.schedule_status = 'scheduled'
   AND COALESCE(fs.effective_from, DATE(fs.departure_at)) <= search.travel_date
-  AND COALESCE(fs.effective_until, DATE(fs.departure_at)) >= search.travel_date
+  AND (fs.effective_until IS NULL OR fs.effective_until >= search.travel_date)
   AND (fs.operating_days IS NULL OR JSON_CONTAINS(fs.operating_days, JSON_QUOTE(DAYNAME(search.travel_date))))`;
 
 /** Fares shown in search: published (bookable) and unverified (an estimate only), valid at departure. */
@@ -235,7 +241,7 @@ const Flight = {
    * Scheduled flights on a date with every fare shown for them. A flight without a bookable fare is still
    * listed (its schedule is real), but it can't be booked.
    */
-  async search({ from, to, date, cabinClass = null }) {
+  async search({ from, to, date, cabinClass = null, departureTime = null, seatsNeeded = 1 }) {
     const [rows] = await pool.execute(
       `SELECT ${SCHEDULE_COLUMNS} ${SCHEDULE_FROM}
        WHERE dep.iata_code = ? AND arr.iata_code = ? AND ${RUNS_ON_DATE}
@@ -253,14 +259,17 @@ const Flight = {
       const cheapest = fares.filter((fare) => fare.bookable).reduce((best, fare) => (!best || fare.price < best.price ? fare : best), null);
       results.push({ ...flight, fares, lowestFare: cheapest ? { id: cheapest.id, price: cheapest.price, currency: cheapest.currency } : null });
     }
-    return results;
+    const eligible = results.filter(
+      (flight) => flight.lowestFare && hasCapacity(flight.seatsAvailable, seatsNeeded),
+    );
+    return rankFlightTimes(eligible, departureTime, FLIGHT_SEARCH_WINDOW_MINUTES);
   },
 
   /**
    * One flight + fare on a date for checkout and booking, or null when the flight no longer runs, has left,
    * or the fare is not bookable. With `lock`, the schedule row is locked first (see Booking.create).
    */
-  async offer({ flightId, fareId, date }, connection = pool, { lock = false } = {}) {
+  async offer({ flightId, fareId, date, seatsNeeded = 1 }, connection = pool, { lock = false } = {}) {
     if (lock) await connection.execute("SELECT id FROM flight_schedules WHERE id = ? FOR UPDATE", [flightId]);
     const [rows] = await connection.execute(
       `SELECT ${SCHEDULE_COLUMNS} ${SCHEDULE_FROM} WHERE fs.id = ? AND ${RUNS_ON_DATE} LIMIT 1`,
@@ -269,6 +278,7 @@ const Flight = {
     if (!rows.length) return null;
     const flight = mapSchedule(rows[0], date);
     if (departed(flight)) return null;
+    if (!hasCapacity(flight.seatsAvailable, seatsNeeded)) return null;
     const [fareRow] = await faresFor(connection, [flight.id], date, { fareId });
     if (!fareRow) return null;
     const fare = mapFare(fareRow, flight);

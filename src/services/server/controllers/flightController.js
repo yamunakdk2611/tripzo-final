@@ -3,15 +3,31 @@ import Settings from "../models/Settings.js";
 import HttpError from "../utils/HttpError.js";
 import { isIsoDate, todayInNepal } from "../../../lib/format.js";
 
+const MAX_SEATED = 9;
+
+function seatsNeeded(value) {
+  if (value === undefined || value === "") return 1;
+  const count = Number(value);
+  if (!Number.isSafeInteger(count) || count < 1 || count > MAX_SEATED) {
+    throw new HttpError(400, `Choose from 1 to ${MAX_SEATED} seated passengers.`);
+  }
+  return count;
+}
+
 function routeQuery(query) {
   const from = String(query.from || "").trim().toUpperCase();
   const to = String(query.to || "").trim().toUpperCase();
   const date = String(query.date || "").trim();
+  const requestedTime = String(query.departureTime || "").trim();
+  const departureTime = requestedTime.toLowerCase() === "any" || !requestedTime ? null : requestedTime;
   if (!/^[A-Z]{3}$/.test(from) || !/^[A-Z]{3}$/.test(to)) throw new HttpError(400, "Valid departure and destination airport codes are required.");
   if (from === to) throw new HttpError(400, "Departure and destination must be different.");
   if (!isIsoDate(date)) throw new HttpError(400, "A valid departure date is required (YYYY-MM-DD).");
   if (date < todayInNepal()) throw new HttpError(400, "Departure date must be today or in the future.");
-  return { from, to, date };
+  if (departureTime && !/^([01]\d|2[0-3]):[0-5]\d$/.test(departureTime)) {
+    throw new HttpError(400, "Enter a valid departure time (HH:MM) or choose Any Time.");
+  }
+  return { from, to, date, departureTime, seatsNeeded: seatsNeeded(query.seatsNeeded) };
 }
 
 function cabin(value) {
@@ -43,12 +59,13 @@ export async function flightCheckout(req, res, next) {
   try {
     const outboundQuery = legQuery("out", req.query);
     if (!outboundQuery) throw new HttpError(400, "Choose a flight to book.");
+    const count = seatsNeeded(req.query.seatsNeeded);
     const returnQuery = req.query.retFlightId ? legQuery("ret", req.query) : null;
     if (req.query.retFlightId && !returnQuery) throw new HttpError(400, "The return flight details are invalid.");
 
     const [outbound, inbound, addons, pricing] = await Promise.all([
-      Flight.offer(outboundQuery),
-      returnQuery ? Flight.offer(returnQuery) : null,
+      Flight.offer({ ...outboundQuery, seatsNeeded: count }),
+      returnQuery ? Flight.offer({ ...returnQuery, seatsNeeded: count }) : null,
       Flight.addons(),
       Settings.servicePricing("flight"),
     ]);

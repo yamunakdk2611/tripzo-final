@@ -61,13 +61,15 @@ export interface FlightOption {
   stops: number;
   operatingDays: string[] | null;
   validFrom: string;
-  validUntil: string;
+  validUntil: string | null;
   schedule: { dataSource: string | null; sourceUrl: string | null; checkedOn: string | null; verified: boolean };
   aircraft: string | null;
   baggageKg: number | null;
   cabinBaggageKg: number | null;
   seatCapacity: number | null;
   seatsAvailable: number | null;
+  /** Signed local-time difference from the requested departure time; null for Any Time searches. */
+  departureTimeDifferenceMinutes: number | null;
   seatSelection: boolean;
   fares: FlightFare[];
   lowestFare: { id: number; price: number; currency: string } | null;
