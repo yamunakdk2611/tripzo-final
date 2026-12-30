@@ -219,6 +219,10 @@ function FlightsContent() {
       {outboundSearch.schedules.status !== 'idle' ? (
         <Container as="section" aria-label="Search results" className="space-y-5 pt-12">
           <BookingSteps steps={FLIGHT_STEPS} current={0} className="max-w-2xl" />
+          <Notice tone="info" title="A demo reservation, not an airline ticket">
+            Tripzo is not connected to airline reservation systems. No airline seat is held and no official e-ticket is issued. A successful test payment
+            gives you a Tripzo booking confirmation and itinerary; actual airline seat assignments are not provided.
+          </Notice>
           {searching ? <LoadingState rows={3} label="Searching flights" /> : null}
           {outboundSearch.schedules.status === 'error' ? (
             <ErrorState message={errorMessage(outboundSearch.schedules.error)} onRetry={() => searchOutbound(query)} />

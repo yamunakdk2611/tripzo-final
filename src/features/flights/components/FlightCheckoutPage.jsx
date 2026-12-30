@@ -171,6 +171,11 @@ export default function FlightCheckoutPage({ outbound, inbound, party }) {
               ))}
             </section>
 
+            <Notice tone="warn" title="A demo reservation, not an airline ticket">
+              Tripzo is not connected to airline reservation systems. No airline seat is held and no official e-ticket is issued. After successful test
+              payment, you receive a Tripzo booking confirmation and itinerary; actual airline seat assignments are not provided.
+            </Notice>
+
             {stage === 'passengers' ? (
               <FlightPassengerForm
                 party={party}
@@ -210,10 +215,11 @@ export default function FlightCheckoutPage({ outbound, inbound, party }) {
 
                 <Notice tone="warn" title="A demo reservation, not an airline ticket">
                   Tripzo isn’t connected to airline reservation systems. No airline seat is held and no e-ticket is issued; you’ll get a Tripzo itinerary
-                  after a test payment. Seats are assigned at check-in.
+                  after a successful test payment. Actual airline seat assignments are not provided.
                 </Notice>
                 <Notice tone="info">
-                  Confirming saves the booking and holds a place in Tripzo’s demo allocation for 30 minutes. It’s confirmed only after the payment succeeds.
+                  Confirming saves the booking and temporarily reserves this date’s demo seat allocation for 30 minutes. The countdown starts after you
+                  confirm. The booking is confirmed only after eSewa verifies successful payment. Failed, cancelled, or expired payments release the allocation.
                 </Notice>
 
                 {customerLoading ? <LoadingState rows={1} /> : null}

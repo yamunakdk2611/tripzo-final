@@ -27,6 +27,23 @@ const resetState = () => {
   state.settleCalls = 0;
 };
 
+const busState = {
+  reference: "BUS-0123456789ABCDEF01234567",
+  amount: 3000,
+  status: "PENDING",
+  bookingPaymentStatus: "PENDING",
+  ledgerStatus: null,
+  provider: null,
+  transactionReference: null,
+  held: true,
+  seatChecks: 0,
+};
+
+const resetBusState = () => Object.assign(busState, {
+  status: "PENDING", bookingPaymentStatus: "PENDING", ledgerStatus: null,
+  provider: null, transactionReference: null, held: true, seatChecks: 0,
+});
+
 const Booking = {
   async ownerId() { return 77; },
   async getByReference(reference) {
@@ -74,12 +91,66 @@ const Booking = {
   },
 };
 
-mock.module("../db.js", { defaultExport: { execute: async () => [[]], getConnection: async () => { throw new Error("Unexpected database access in isolated eSewa test."); } } });
+const paymentDb = {
+  async execute(sql, values = []) {
+    const q = sql.replace(/\s+/g, " ").trim();
+    if (q.startsWith("SELECT b.status, b.total_amount AS due")) return [[{
+      status: busState.status, due: busState.amount, currency: "NPR", provider: busState.provider,
+      ledgerStatus: busState.ledgerStatus, transactionReference: busState.transactionReference,
+      ledgerAmount: busState.ledgerStatus ? busState.amount : null,
+    }]];
+    return [[]];
+  },
+  async getConnection() {
+    return {
+      async beginTransaction() {}, async commit() {}, async rollback() {}, release() {},
+      async execute(sql, values = []) {
+        const q = sql.replace(/\s+/g, " ").trim();
+        if (q.startsWith("SELECT b.id, b.booking_reference AS reference")) return [[{
+          id: 801, reference: busState.reference, userId: 78, status: busState.status, total: busState.amount,
+          due: busState.amount, currency: "NPR", paymentStatus: busState.bookingPaymentStatus, createdAt: new Date(),
+        }]];
+        if (q.startsWith("SELECT amount, provider, payment_status AS paymentStatus")) return [busState.ledgerStatus ? [{
+          amount: busState.amount, provider: busState.provider, paymentStatus: busState.ledgerStatus,
+          transactionReference: busState.transactionReference,
+        }] : []];
+        if (q.startsWith("INSERT INTO service_payments")) {
+          const [, , amount, currency, provider, status, transactionReference] = values;
+          busState.amount = Number(amount); busState.provider = provider; busState.ledgerStatus = status; busState.transactionReference = transactionReference;
+          return [{ affectedRows: 1 }];
+        }
+        if (q.startsWith("UPDATE service_payments SET payment_status = 'SUCCESS'")) {
+          busState.ledgerStatus = "SUCCESS"; busState.transactionReference = values[0]; return [{ affectedRows: 1 }];
+        }
+        if (q.startsWith("UPDATE service_payments SET payment_status = ?")) {
+          busState.ledgerStatus = values[0]; return [{ affectedRows: 1 }];
+        }
+        if (q.startsWith("UPDATE bus_bookings SET payment_status = 'PENDING'")) {
+          busState.bookingPaymentStatus = "PENDING"; return [{ affectedRows: 1 }];
+        }
+        if (q.startsWith("UPDATE bus_bookings SET payment_status = 'FAILED'")) {
+          busState.bookingPaymentStatus = "FAILED"; return [{ affectedRows: 1 }];
+        }
+        if (q.startsWith("UPDATE bus_bookings SET status = IF(status = 'PENDING', 'CONFIRMED', status)")) {
+          if (busState.status === "PENDING") busState.status = "CONFIRMED";
+          busState.bookingPaymentStatus = "PAID"; return [{ affectedRows: 1 }];
+        }
+        throw new Error(`Unexpected payment fixture SQL: ${q}`);
+      },
+    };
+  },
+};
+mock.module("../db.js", { defaultExport: paymentDb });
 mock.module("../models/Booking.js", { defaultExport: Booking });
-mock.module("../models/BusBooking.js", { defaultExport: {} });
+const BusBooking = {
+  async ownerId(reference) { return reference === busState.reference ? 78 : undefined; },
+  async getByReference(reference) { return reference === busState.reference ? { bookingReference: reference, status: busState.status, paymentStatus: busState.bookingPaymentStatus } : null; },
+  async assertSeatsStillHeld() { busState.seatChecks += 1; if (!busState.held) throw new Error("Selected seat was taken."); },
+};
+mock.module("../models/BusBooking.js", { defaultExport: BusBooking });
 mock.module("../models/HotelReservation.js", { defaultExport: {} });
-mock.module("../models/Notification.js", { defaultExport: {} });
-mock.module("../models/PaymentTransaction.js", { defaultExport: {}, namedExports: { newTransactionReference: () => "TXN-0123456789ABCDEF" } });
+mock.module("../models/Notification.js", { defaultExport: { create: async () => {} } });
+mock.module("../models/PaymentTransaction.js", { defaultExport: { start: async () => {}, settle: async () => {} }, namedExports: { newTransactionReference: () => "TXN-0123456789ABCDEF" } });
 mock.module("../models/TaxiBooking.js", { defaultExport: {} });
 mock.module("./refunds.js", { namedExports: { refundLatePayment: async () => {} } });
 mock.module("./taxiDispatch.js", { namedExports: { afterRidePaid: async () => {} } });
@@ -89,6 +160,7 @@ const [{ checkoutAdapter, startPayment, verifyPayment }, { readEsewaResponse }] 
   import("./paymentGateways.js?flight-esewa-integration"),
 ]);
 const flightAdapter = checkoutAdapter("flight");
+const busAdapter = checkoutAdapter("bus");
 
 function signedResponse(overrides = {}, secret = TEST_SECRET) {
   const data = {
@@ -106,10 +178,27 @@ function signedResponse(overrides = {}, secret = TEST_SECRET) {
   return Buffer.from(JSON.stringify(data)).toString("base64");
 }
 
+function signedBusResponse(overrides = {}) {
+  const data = {
+    transaction_code: "ES-BUS-REF-1",
+    status: "COMPLETE",
+    total_amount: String(busState.amount),
+    transaction_uuid: busState.transactionReference,
+    product_code: TEST_PRODUCT_CODE,
+    signed_field_names: "transaction_code,status,total_amount,transaction_uuid,product_code,signed_field_names",
+    ...overrides,
+  };
+  data.signature = createHmac("sha256", TEST_SECRET)
+    .update(data.signed_field_names.split(",").map((name) => `${name}=${data[name] ?? ""}`).join(","))
+    .digest("base64");
+  return Buffer.from(JSON.stringify(data)).toString("base64");
+}
+
 let gatewayCalls = [];
 
 beforeEach(() => {
   resetState();
+  resetBusState();
   gatewayCalls = [];
   process.env.ESEWA_PRODUCT_CODE = TEST_PRODUCT_CODE;
   process.env.ESEWA_SECRET_KEY = TEST_SECRET;
@@ -247,4 +336,51 @@ test("signed callback parser verifies eSewa product code, amount, transaction UU
     totalAmount: "120.5",
     productCode: TEST_PRODUCT_CODE,
   });
+});
+
+test("bus eSewa checkout verifies amount and confirms the booking once; failed attempts release seat holds", async () => {
+  const started = await startPayment(busAdapter, busState.reference, "esewa", "http://localhost:3000");
+  assert.equal(started.method, "form");
+  assert.equal(started.fields.amount, "3000");
+  assert.equal(started.fields.product_code, TEST_PRODUCT_CODE);
+  assert.equal(busState.status, "PENDING");
+  assert.equal(busState.ledgerStatus, "PENDING");
+  assert.equal(busState.seatChecks, 1);
+
+  globalThis.fetch = async (url) => {
+    const parsed = new URL(String(url));
+    return new Response(JSON.stringify({
+      product_code: parsed.searchParams.get("product_code"), total_amount: parsed.searchParams.get("total_amount"),
+      transaction_uuid: parsed.searchParams.get("transaction_uuid"), status: "COMPLETE", ref_id: "ES-BUS-REF-1",
+    }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  const paid = await verifyPayment(busAdapter, busState.reference, { provider: "esewa", data: signedBusResponse() });
+  assert.equal(paid.outcome, "paid");
+  assert.equal(paid.booking.status, "CONFIRMED");
+  assert.equal(paid.booking.paymentStatus, "PAID");
+  assert.equal(busState.ledgerStatus, "SUCCESS");
+
+  const duplicate = await verifyPayment(busAdapter, busState.reference, { provider: "esewa" });
+  assert.equal(duplicate.outcome, "paid");
+  assert.equal(busState.status, "CONFIRMED");
+
+  resetBusState();
+  await startPayment(busAdapter, busState.reference, "esewa", "http://localhost:3000");
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    product_code: TEST_PRODUCT_CODE, total_amount: String(busState.amount), transaction_uuid: busState.transactionReference, status: "NOT_FOUND",
+  }), { status: 200, headers: { "content-type": "application/json" } });
+  const failed = await verifyPayment(busAdapter, busState.reference, { provider: "esewa" });
+  assert.equal(failed.outcome, "failed");
+  assert.equal(busState.status, "PENDING");
+  assert.equal(busState.ledgerStatus, "FAILED");
+
+  const retry = await startPayment(busAdapter, busState.reference, "esewa", "http://localhost:3000");
+  assert.equal(retry.method, "form");
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    product_code: TEST_PRODUCT_CODE, total_amount: String(busState.amount), transaction_uuid: busState.transactionReference, status: "PENDING",
+  }), { status: 200, headers: { "content-type": "application/json" } });
+  const cancelled = await verifyPayment(busAdapter, busState.reference, { provider: "esewa", cancelled: true });
+  assert.equal(cancelled.outcome, "failed");
+  assert.equal(busState.status, "PENDING");
+  assert.equal(busState.ledgerStatus, "FAILED");
 });

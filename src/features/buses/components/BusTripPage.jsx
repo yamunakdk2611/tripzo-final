@@ -96,7 +96,7 @@ export default function BusTripPage({ scheduleId, passengers: wanted }) {
   }
 
   function continueToDetails() {
-    if (!seats.length) return toast.error('Choose at least one seat.');
+    if (seats.length !== target) return toast.error(`Choose exactly ${target} ${target === 1 ? 'seat' : 'seats'} to match your passenger count.`);
     if (boarding && boarding === dropping) return toast.error('Choose different boarding and dropping points.');
     goTo('details');
   }
@@ -194,7 +194,7 @@ export default function BusTripPage({ scheduleId, passengers: wanted }) {
                         reservedSeats={trip.reservedSeats}
                         occupiedSeats={trip.occupiedSeats}
                         selected={seats}
-                        maxSeats={MAX_BUS_PASSENGERS}
+                        maxSeats={target}
                         onChange={setSeats}
                       />
                     </section>
@@ -238,8 +238,8 @@ export default function BusTripPage({ scheduleId, passengers: wanted }) {
                     ) : null}
 
                     <div className="flex justify-end">
-                      <Button variant="accent" size="lg" onClick={continueToDetails} disabled={!seats.length}>
-                        Continue with {pluralize(seats.length, 'seat')}
+                      <Button variant="accent" size="lg" onClick={continueToDetails} disabled={seats.length !== target}>
+                        Continue with {pluralize(target, 'seat')}
                       </Button>
                     </div>
                   </>
@@ -304,8 +304,9 @@ export default function BusTripPage({ scheduleId, passengers: wanted }) {
                       </div>
                     ) : null}
                     <Notice tone="info">
-                      Confirming holds your seats for 30 minutes. The ticket is confirmed only after the payment succeeds. Unpaid bookings can be cancelled
-                      online; once paid, contact Tripzo support to cancel.
+                      Confirming saves the booking and temporarily reserves the selected seats for 30 minutes. The countdown starts after confirmation.
+                      Failed, cancelled, or expired payment releases the temporary allocation. The ticket is confirmed only after eSewa verifies payment.
+                      Unpaid bookings can be cancelled online; once paid, contact Tripzo support to cancel.
                     </Notice>
                     <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-between">
                       <Button variant="outline" onClick={() => goTo('details')} disabled={booking}>

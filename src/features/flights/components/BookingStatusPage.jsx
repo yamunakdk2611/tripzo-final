@@ -47,6 +47,7 @@ export default function BookingStatusPage({ reference }) {
 
   const awaitingPayment = booking?.status === 'PENDING_PAYMENT' && booking.paymentStatus !== 'SIMULATED_SUCCESS';
   const confirmed = booking?.status === 'CONFIRMED' || booking?.status === 'COMPLETED';
+  const paymentReleased = ['FAILED', 'CANCELLED'].includes(booking?.paymentStatus);
 
   async function copyReference() {
     try {
@@ -100,7 +101,12 @@ export default function BookingStatusPage({ reference }) {
           <>
             {awaitingPayment && !verifying ? (
               <>
-                {holdLeft > 0 ? (
+                {paymentReleased ? (
+                  <Notice tone="warn" title="This payment attempt did not complete">
+                    The temporary demo seat allocation has been released. You can retry payment while seats remain; the booking is confirmed only after
+                    eSewa verifies a successful payment.
+                  </Notice>
+                ) : holdLeft > 0 ? (
                   <Notice tone="info" title="Booking saved, payment needed">
                     Your place in Tripzo’s demo allocation is held for{' '}
                     <span className="font-bold tabular-nums">
@@ -109,8 +115,9 @@ export default function BookingStatusPage({ reference }) {
                     more. The booking is confirmed only after the payment succeeds.
                   </Notice>
                 ) : (
-                  <Notice tone="warn" title="Your 30-minute hold has expired">
-                    You can still pay if the flight hasn’t filled up and the seats weren’t taken. Otherwise the payment is refused and nothing is charged.
+                  <Notice tone="warn" title="Your 30-minute demo allocation has expired">
+                    The temporary allocation has been released. You can retry payment while seats remain; the booking is confirmed only after eSewa
+                    verifies a successful payment.
                   </Notice>
                 )}
                 <PaymentPanel booking={booking} actions={paymentActions} onUpdated={setUpdated} />

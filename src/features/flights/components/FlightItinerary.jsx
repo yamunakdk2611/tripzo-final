@@ -186,7 +186,7 @@ export function FlightItinerary({ booking }) {
 
         <p className="rounded-2xl bg-paper p-4 text-xs leading-relaxed text-ink/70 ring-1 ring-line">
           Tripzo is a booking demo. This itinerary is not an airline e-ticket or boarding
-          pass, and the itinerary number is not an airline PNR. Times come from the
+          pass, no actual airline seat assignment is provided, and the itinerary number is not an airline PNR. Times come from the
           schedule in Tripzo’s database and are local to each airport; check the flight
           with the airline before you travel.
         </p>

@@ -668,8 +668,10 @@ export interface BusBooking {
   status: 'PENDING' | 'CONFIRMED' | 'CANCELLED' | 'COMPLETED';
   paymentStatus: 'PENDING' | 'PAID' | 'FAILED' | 'REFUNDED';
   paymentProvider: string | null;
+  attemptPaymentStatus: 'PENDING' | 'SUCCESS' | 'FAILED' | 'CANCELLED' | 'REFUND_PENDING' | 'REFUNDED' | null;
   createdAt: string;
   holdExpired: boolean;
+  holdExpiresInSeconds: number;
   passengers: BusPassenger[];
   trip: Omit<BusTrip, 'availableSeats'>;
 }

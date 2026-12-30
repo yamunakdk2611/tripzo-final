@@ -9,7 +9,7 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "next typegen && tsc --noEmit",
-    "test": "node --experimental-test-module-mocks --experimental-test-isolation=none --test src/services/server/models/flightSearchRules.test.js src/services/server/models/flightWorkflow.integration.test.js && node --experimental-test-module-mocks --experimental-test-isolation=none --test src/services/server/services/flightEsewaPayment.integration.test.js",
+    "test": "node --experimental-test-module-mocks --experimental-test-isolation=none --test src/services/server/models/flightSearchRules.test.js src/services/server/models/flightWorkflow.integration.test.js && node --experimental-test-module-mocks --experimental-test-isolation=none --test src/services/server/models/busWorkflow.integration.test.js && node --experimental-test-module-mocks --experimental-test-isolation=none --test src/services/server/services/flightEsewaPayment.integration.test.js",
     "db:check": "node --env-file=.env.local scripts/db-check.js",
     "db:migrate": "node --env-file=.env.local scripts/migrate.js",
     "admin:create": "node --env-file=.env.local scripts/create-admin.js",

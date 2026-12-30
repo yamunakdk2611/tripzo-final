@@ -183,7 +183,11 @@ const ENTITIES = {
                   CONCAT(o.name, ' · ', b.bus_number) AS bus, DATE_FORMAT(s.departure_at, '%Y-%m-%dT%H:%i') AS departureAt,
                   DATE_FORMAT(s.arrival_at, '%Y-%m-%dT%H:%i') AS arrivalAt, s.fare, s.currency,
                   s.reserved_seats AS reservedSeats, s.schedule_status AS scheduleStatus,
-                  (SELECT COALESCE(SUM(bk.seat_count), 0) FROM bus_bookings bk WHERE bk.schedule_id = s.id AND bk.status IN ('CONFIRMED','COMPLETED')) AS seatsSold
+                  (SELECT COALESCE(SUM(bk.seat_count), 0) FROM bus_bookings bk
+                   WHERE bk.schedule_id = s.id AND (bk.status IN ('CONFIRMED','COMPLETED') OR
+                     (bk.status = 'PENDING' AND bk.payment_status = 'PENDING' AND bk.created_at >= NOW() - INTERVAL 30 MINUTE
+                       AND NOT EXISTS (SELECT 1 FROM service_payments sp WHERE sp.booking_type = 'bus' AND sp.booking_id = bk.id
+                         AND sp.payment_status IN ('FAILED','CANCELLED'))))) AS seatsSold
            FROM bus_schedules s JOIN bus_routes r ON r.id = s.route_id JOIN buses b ON b.id = s.bus_id
            JOIN bus_operators o ON o.id = b.operator_id ORDER BY s.departure_at DESC LIMIT 500`,
   },

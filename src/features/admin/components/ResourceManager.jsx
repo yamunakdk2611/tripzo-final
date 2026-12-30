@@ -49,6 +49,7 @@ export function ResourceManager({ config, headingLevel = 'h1' }) {
 
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('');
+  const [filters, setFilters] = useState({});
   const [dialog, setDialog] = useState(null);
   const [removing, setRemoving] = useState(false);
 
@@ -57,10 +58,11 @@ export function ResourceManager({ config, headingLevel = 'h1' }) {
     const needle = query.trim().toLowerCase();
     return rows.filter((row) => {
       if (status && String(row[config.statusFilter.key]) !== status) return false;
+      if (config.filters?.some((filter) => filters[filter.key] && String(row[filter.key]) !== filters[filter.key])) return false;
       if (!needle) return true;
       return config.columns.some((column) => cellText(column, row).toLowerCase().includes(needle));
     });
-  }, [rows, query, status, config.columns, config.statusFilter]);
+  }, [rows, query, status, filters, config.columns, config.statusFilter, config.filters]);
 
   const close = () => setDialog(null);
   const lookupsReady = !lookupMap || Boolean(lookupRequest.data);
@@ -127,6 +129,23 @@ export function ResourceManager({ config, headingLevel = 'h1' }) {
             </Select>
           </Field>
         ) : null}
+        {config.filters?.map((filter) => (
+          <Field key={filter.key} label={filter.label} className={filter.type === 'date' ? 'w-44' : 'w-56'}>
+            {filter.type === 'date' ? (
+              <input
+                type="date"
+                value={filters[filter.key] || ''}
+                onChange={(event) => setFilters((current) => ({ ...current, [filter.key]: event.target.value }))}
+                className="h-11 w-full rounded-xl border border-line bg-white px-3 text-sm font-medium focus:border-leaf focus:outline-none focus:ring-4 focus:ring-leaf/15"
+              />
+            ) : (
+              <Select value={filters[filter.key] || ''} onChange={(event) => setFilters((current) => ({ ...current, [filter.key]: event.target.value }))} className="h-11">
+                <option value="">All routes</option>
+                {[...new Set(rows.map((row) => row[filter.key]).filter(Boolean))].sort().map((value) => <option key={value} value={value}>{value}</option>)}
+              </Select>
+            )}
+          </Field>
+        ))}
       </div>
 
       <div className="mt-5">

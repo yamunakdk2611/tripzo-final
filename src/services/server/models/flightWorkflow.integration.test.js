@@ -48,7 +48,7 @@ class FlightFixture {
       const [excludeBookingId, scheduleId, date] = values;
       return [[{ n: this.passengerRows.filter((passenger) => {
         const booking = this.bookings.get(passenger.bookingId);
-        return passenger.type !== "INFANT" && booking?.id !== Number(excludeBookingId) && booking?.scheduleId === Number(scheduleId) && booking?.date === date;
+        return passenger.type !== "INFANT" && booking?.id !== Number(excludeBookingId) && booking?.scheduleId === Number(scheduleId) && booking?.date === date && this.holds(booking);
       }).length }]];
     }
     if (q.startsWith("SELECT setting_key AS settingKey")) return [[]];
@@ -61,7 +61,7 @@ class FlightFixture {
     if (q.startsWith("INSERT INTO bookings")) {
       const id = this.bookings.size + 1;
       const [reference, scheduleId, fareId, date, _returnId, _returnFareId, _returnDate, _tripType, _cabin, _userId, _email, _phone, _base, _addons, _discount, _tax, _serviceFee, amount, currency, idempotencyKey, requestHash] = values;
-      this.bookings.set(id, { id, reference, scheduleId, fareId, date, amount, currency, idempotencyKey, requestHash });
+      this.bookings.set(id, { id, reference, scheduleId, fareId, date, amount, currency, idempotencyKey, requestHash, status: "PENDING_PAYMENT", paymentStatus: null, createdAt: Date.now() });
       return [{ insertId: id, affectedRows: 1 }];
     }
     if (q.startsWith("INSERT INTO passengers")) {
@@ -185,10 +185,14 @@ class FlightFixture {
     return [rows];
   }
 
+  holds(booking) {
+    return booking?.status === "CONFIRMED" || booking?.status === "COMPLETED" || (booking?.status === "PENDING_PAYMENT" && (!booking.paymentStatus || booking.paymentStatus === "PENDING") && Date.now() - booking.createdAt < 30 * 60 * 1000);
+  }
+
   scheduleRow(s, date) {
     const seatsSold = this.passengerRows.filter((passenger) => {
       const booking = this.bookings.get(passenger.bookingId);
-      return passenger.type !== "INFANT" && booking?.scheduleId === s.id && booking?.date === date;
+      return passenger.type !== "INFANT" && booking?.scheduleId === s.id && booking?.date === date && this.holds(booking);
     }).length;
     return { id: s.id, airline: "Fixture Air", airlineCode: "FX", airlineLogo: null, flightNumber: s.flightNumber, fromCode: "KTM", fromCity: "Kathmandu", fromAirport: "Tribhuvan International", fromCountry: "NP", fromZone: "Asia/Kathmandu", toCode: "PKR", toCity: "Pokhara", toAirport: "Pokhara", toCountry: "NP", toZone: "Asia/Kathmandu", dep: s.departureAt.slice(11, 16), arr: s.arrivalAt.slice(11, 16), arrivalDayOffset: 0, operatingDays: JSON.stringify(s.operatingDays), validFrom: s.effectiveFrom, validUntil: s.effectiveUntil, dataSource: s.dataSource, sourceUrl: s.sourceUrl, sourceCheckedOn: s.sourceCheckedOn, aircraft: s.aircraft, baggageKg: s.baggageKg, cabinBaggageKg: s.cabinBaggageKg, seatCapacity: s.seatCapacity, seatRows: s.seatRows, seatColumns: s.seatColumns, seatsSold };
   }
@@ -463,6 +467,30 @@ test("a booking on one recurring travel date does not consume seats on the next 
   await Booking.create(makeRequest("2031-01-02", "date-independent-2"));
   assert.deepEqual([...fixture.bookings.values()].map((booking) => booking.date).sort(), ["2031-01-01", "2031-01-02"]);
   assert.equal((await Flight.search({ from: "KTM", to: "PKR", date: "2031-01-02" })).length, 0);
+});
+
+test("failed, cancelled, and expired payment holds release only that dated demo allocation", async () => {
+  const id = await Admin.saveFlight(baseSchedule({ operatingDays: [], seatCapacity: 1 }));
+  const fare = await AdminManagement.createFare(baseFare({ flightId: id, fareStatus: "published", verifyFare: true }));
+  const request = {
+    tripType: "one_way", cabinClass: "economy",
+    outbound: { flightId: id, fareId: fare.id, date: "2031-01-01", from: "KTM", to: "PKR" }, inbound: null,
+    passengers: [{ type: "ADULT", firstName: "Hold", lastName: "Release", seat: null, addonIds: [] }],
+    contact: { email: "test@example.com", phone: "9800000000" }, addonIds: [],
+    idempotencyKey: "hold-release-1", requestHash: "hold-release-request", userId: 9001,
+  };
+  await Booking.create(request);
+  const booking = [...fixture.bookings.values()][0];
+  assert.equal((await Flight.search({ from: "KTM", to: "PKR", date: "2031-01-01" })).length, 0);
+
+  booking.paymentStatus = "FAILED";
+  assert.equal((await Flight.search({ from: "KTM", to: "PKR", date: "2031-01-01" }))[0].seatsAvailable, 1);
+  booking.paymentStatus = "CANCELLED";
+  assert.equal((await Flight.search({ from: "KTM", to: "PKR", date: "2031-01-01" }))[0].seatsAvailable, 1);
+  booking.paymentStatus = "PENDING";
+  booking.createdAt -= 31 * 60 * 1000;
+  assert.equal((await Flight.search({ from: "KTM", to: "PKR", date: "2031-01-01" }))[0].seatsAvailable, 1);
+  assert.equal(booking.status, "PENDING_PAYMENT", "payment state must not confirm a booking without verification");
 });
 
 test("booking refuses a fare that became unverified before checkout", async () => {

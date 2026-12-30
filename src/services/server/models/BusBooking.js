@@ -15,7 +15,10 @@ const CATEGORIES = ["bus", "jeep"];
 /** Unpaid bookings hold their seats this long; after that the seats are offered again. */
 export const HOLD_MINUTES = 30;
 const holdsSeats = (alias) =>
-  `(${alias}.status IN ('CONFIRMED','COMPLETED') OR (${alias}.status = 'PENDING' AND ${alias}.created_at >= NOW() - INTERVAL ${HOLD_MINUTES} MINUTE))`;
+  `(${alias}.status IN ('CONFIRMED','COMPLETED') OR (${alias}.status = 'PENDING' AND ${alias}.payment_status = 'PENDING'
+    AND ${alias}.created_at >= NOW() - INTERVAL ${HOLD_MINUTES} MINUTE
+    AND NOT EXISTS (SELECT 1 FROM service_payments hold_payment WHERE hold_payment.booking_type = 'bus'
+      AND hold_payment.booking_id = ${alias}.id AND hold_payment.payment_status IN ('FAILED','CANCELLED'))))`;
 
 const nepalNow = () => `${todayInNepal()} ${nowTimeInNepal()}:00`;
 
@@ -118,14 +121,14 @@ function tripSummary(schedule) {
 /**
  * Seats held by other bookings. Inside a booking transaction pass `{ locking: true }`: a plain SELECT
  * reads the transaction's REPEATABLE READ snapshot, which can predate a booking that committed while
- * this one waited for the schedule lock, and would let two people buy the same seat.
+ * this one waited for the schedule lock. TiDB does not support LOCK IN SHARE MODE, so this uses FOR UPDATE.
  */
 async function takenSeats(connection, scheduleIds, excludeBookingId = 0, { locking = false } = {}) {
   if (!scheduleIds.length) return new Map();
   const [rows] = await connection.query(
     `SELECT b.schedule_id AS scheduleId, p.seat_number AS seat
      FROM bus_booking_passengers p JOIN bus_bookings b ON b.id = p.booking_id
-     WHERE b.schedule_id IN (?) AND b.id <> ? AND ${holdsSeats("b")}${locking ? " LOCK IN SHARE MODE" : ""}`,
+     WHERE b.schedule_id IN (?) AND b.id <> ? AND ${holdsSeats("b")}${locking ? " FOR UPDATE" : ""}`,
     [scheduleIds, excludeBookingId],
   );
   const bySchedule = new Map();
@@ -348,7 +351,11 @@ const BusBooking = {
               bk.contact_phone AS contactPhone, bk.seat_count AS seatCount, bk.base_amount AS subtotal,
               bk.discount_amount AS discount, bk.tax_amount AS tax, bk.service_fee AS serviceFee, bk.total_amount AS totalAmount,
               bk.currency, bk.status, bk.payment_status AS paymentStatus, bk.created_at AS createdAt, bk.schedule_id AS scheduleId,
-              sp.provider AS paymentProvider
+              sp.provider AS paymentProvider, sp.payment_status AS attemptPaymentStatus,
+              bk.status = 'PENDING' AND bk.payment_status = 'PENDING'
+                AND bk.created_at >= NOW() - INTERVAL ${HOLD_MINUTES} MINUTE
+                AND (sp.payment_status IS NULL OR sp.payment_status = 'PENDING') AS holdActive,
+              TIMESTAMPDIFF(SECOND, NOW(), bk.created_at + INTERVAL ${HOLD_MINUTES} MINUTE) AS holdSeconds
        FROM bus_bookings bk
        LEFT JOIN service_payments sp ON sp.booking_type = 'bus' AND sp.booking_id = bk.id
        WHERE bk.booking_reference = ? LIMIT 1`,
@@ -382,9 +389,11 @@ const BusBooking = {
       currency: booking.currency,
       status: booking.status,
       paymentStatus: booking.paymentStatus,
+      attemptPaymentStatus: booking.attemptPaymentStatus,
       paymentProvider: booking.paymentProvider,
       createdAt: booking.createdAt,
-      holdExpired: booking.status === "PENDING" && Date.now() - new Date(booking.createdAt).getTime() > HOLD_MINUTES * 60000,
+      holdExpiresInSeconds: Number(booking.holdActive) ? Math.max(0, Number(booking.holdSeconds)) : 0,
+      holdExpired: booking.status === "PENDING" && !Number(booking.holdActive) && !["FAILED", "CANCELLED"].includes(booking.attemptPaymentStatus),
       passengers: passengerRows.map((row) => ({ ...row, age: Number(row.age) })),
       trip,
     };
@@ -397,10 +406,10 @@ const BusBooking = {
     return rows[0].userId === null ? null : Number(rows[0].userId);
   },
 
-  /** A stale unpaid booking may only be paid if nobody has taken its seats since the hold ran out. */
+  /** Revalidates the selected seats on every payment attempt; released seats can be taken even before the original hold would expire. */
   async assertSeatsStillHeld(connection, bookingId) {
     const [rows] = await connection.execute(
-      `SELECT schedule_id AS scheduleId, created_at >= NOW() - INTERVAL ${HOLD_MINUTES} MINUTE AS fresh FROM bus_bookings WHERE id = ?`,
+      "SELECT schedule_id AS scheduleId FROM bus_bookings WHERE id = ?",
       [bookingId],
     );
     const booking = rows[0];
@@ -410,7 +419,6 @@ const BusBooking = {
       [nepalNow(), booking.scheduleId],
     );
     if (!Number(scheduleRows[0]?.upcoming)) throw new HttpError(409, "This bus has already departed.");
-    if (Number(booking.fresh)) return;
     const [mine] = await connection.execute("SELECT seat_number AS seat FROM bus_booking_passengers WHERE booking_id = ?", [bookingId]);
     const others = new Set([
       ...((await takenSeats(connection, [Number(booking.scheduleId)], bookingId, { locking: true })).get(Number(booking.scheduleId)) || []),

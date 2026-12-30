@@ -2,7 +2,7 @@
 
 import { Copy, Loader2, Printer } from 'lucide-react';
 import Link from 'next/link';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
 import { Container } from '@/components/common/Container';
@@ -21,6 +21,17 @@ import { checkoutActions } from '@/features/checkout/services/checkout';
 import { BookingSteps } from '@/features/flights/components/BookingSteps';
 import { useRequest } from '@/hooks/useRequest';
 
+function useHoldCountdown(seconds) {
+  const [elapsed, setElapsed] = useState({ from: seconds, value: 0 });
+  useEffect(() => {
+    if (!seconds) return undefined;
+    const started = Date.now();
+    const timer = setInterval(() => setElapsed({ from: seconds, value: Math.floor((Date.now() - started) / 1000) }), 1000);
+    return () => clearInterval(timer);
+  }, [seconds]);
+  return Math.max(0, seconds - (elapsed.from === seconds ? elapsed.value : 0));
+}
+
 export default function BusBookingPage({ reference }) {
   const { customer, loading: customerLoading } = useCustomer();
   const { data, error, loading, reload } = useRequest(() => busesService.booking(reference), [reference, customer?.id], {
@@ -32,8 +43,10 @@ export default function BusBookingPage({ reference }) {
   // The payment check needs only the reference, so it runs even before the session has loaded.
   const verifying = useGatewayReturn(paymentActions.verify, setUpdated);
   const booking = updated || data;
+  const holdLeft = useHoldCountdown(booking?.holdExpiresInSeconds ?? 0);
 
   const awaitingPayment = booking?.status === 'PENDING' && booking.paymentStatus !== 'PAID';
+  const paymentReleased = ['FAILED', 'CANCELLED'].includes(booking?.attemptPaymentStatus);
   const step = booking?.status === 'CONFIRMED' || booking?.status === 'COMPLETED' ? 4 : 3;
 
   async function copyReference() {
@@ -77,9 +90,23 @@ export default function BusBookingPage({ reference }) {
           <>
             {awaitingPayment && !verifying ? (
               <>
-                {booking.holdExpired ? (
-                  <Notice tone="warn" title="Your seat hold has expired">
-                    You can still pay if nobody else has taken these seats. If they’re gone, the payment is refused and you can book again.
+                {paymentReleased ? (
+                  <Notice tone="warn" title="This payment attempt did not complete">
+                    Your temporary seat allocation was released. You can retry while these seats remain available; the ticket is confirmed only after
+                    eSewa verifies successful payment.
+                  </Notice>
+                ) : holdLeft > 0 ? (
+                  <Notice tone="info" title="Seats temporarily held">
+                    Pay within{' '}
+                    <span className="font-bold tabular-nums">
+                      {Math.floor(holdLeft / 60)}:{String(holdLeft % 60).padStart(2, '0')}
+                    </span>{' '}
+                    to keep these seats in Tripzo’s allocation. The ticket is confirmed only after payment succeeds.
+                  </Notice>
+                ) : booking.holdExpired ? (
+                  <Notice tone="warn" title="Your 30-minute seat hold has expired">
+                    The temporary allocation was released. Payment can proceed only if the selected seats are still available and the backend revalidates
+                    them successfully.
                   </Notice>
                 ) : null}
                 <PaymentPanel booking={booking} actions={paymentActions} onUpdated={setUpdated} />

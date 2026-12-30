@@ -604,11 +604,16 @@ export const RESOURCES = {
     title: 'Bus bookings',
     description: 'Seat bookings made on the website. Unpaid bookings release their seats after 30 minutes.',
     path: 'admin/bus-bookings',
+    filters: [
+      { key: 'departureDate', label: 'Travel date', type: 'date' },
+      { key: 'route', label: 'Route', type: 'select' },
+    ],
     columns: [
       { key: 'bookingReference', label: 'Reference', mono: true },
       { key: 'route', label: 'Route' },
       { key: 'departureAt', label: 'Departs', type: 'datetime' },
       { key: 'contactName', label: 'Contact' },
+      { key: 'passengers', label: 'Passengers & seats' },
       { key: 'seatNumbers', label: 'Seats' },
       { key: 'totalAmount', label: 'Total', type: 'money' },
       { key: 'paymentStatus', label: 'Payment', type: 'badge' },
