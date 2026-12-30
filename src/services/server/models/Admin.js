@@ -1,6 +1,17 @@
 import pool from "../db.js";
 import HttpError from "../utils/HttpError.js";
 
+const parseOperatingDays = (value) => {
+  if (Array.isArray(value)) return value;
+  if (!value) return [];
+  try {
+    const days = JSON.parse(value);
+    return Array.isArray(days) ? days : [];
+  } catch {
+    return [];
+  }
+};
+
 const mapFlight = (row) => ({
   id: row.id,
   airlineId: row.airlineId,
@@ -9,14 +20,18 @@ const mapFlight = (row) => ({
   departureAirportId: row.departureAirportId,
   arrivalAirportId: row.arrivalAirportId,
   fromCode: row.fromCode,
+  fromAirport: row.fromAirport,
+  fromCity: row.fromCity,
   toCode: row.toCode,
+  toAirport: row.toAirport,
+  toCity: row.toCity,
   departureAt: row.departureAt,
   arrivalAt: row.arrivalAt,
   price: row.price == null ? null : Number(row.price),
   currency: row.currency || "NPR",
   fareStatus: row.fareStatus || null,
   scheduleStatus: row.scheduleStatus,
-  operatingDays: row.operatingDays,
+  operatingDays: parseOperatingDays(row.operatingDays),
   effectiveUntil: row.effectiveUntil,
   scope: row.fromCountry === "NP" && row.toCountry === "NP" ? "domestic" : "international",
   dataSource: row.dataSource,
@@ -47,13 +62,22 @@ const Admin = {
               fs.operating_days AS operatingDays,
               fs.departure_airport_id AS departureAirportId,
               fs.arrival_airport_id AS arrivalAirportId,
-              dep.iata_code AS fromCode, arr.iata_code AS toCode,
+              dep.iata_code AS fromCode, dep.airport_name AS fromAirport, dep.city AS fromCity,
+              arr.iata_code AS toCode, arr.airport_name AS toAirport, arr.city AS toCity,
               dep.country_code AS fromCountry, arr.country_code AS toCountry,
               DATE_FORMAT(fs.departure_at, '%Y-%m-%dT%H:%i') AS departureAt,
               DATE_FORMAT(fs.arrival_at, '%Y-%m-%dT%H:%i') AS arrivalAt,
               DATE_FORMAT(fs.effective_until, '%Y-%m-%d') AS effectiveUntil,
               fs.data_source AS dataSource, fs.source_url AS sourceUrl, DATE_FORMAT(fs.source_checked_on, '%Y-%m-%d') AS sourceCheckedOn,
-              f.amount AS price, f.currency, f.fare_status AS fareStatus,
+              (SELECT f2.amount FROM fares f2 WHERE f2.flight_schedule_id = fs.id
+                 AND f2.fare_status IN ('published', 'unverified')
+               ORDER BY (f2.fare_status = 'published') DESC, f2.amount ASC, f2.id ASC LIMIT 1) AS price,
+              (SELECT f2.currency FROM fares f2 WHERE f2.flight_schedule_id = fs.id
+                 AND f2.fare_status IN ('published', 'unverified')
+               ORDER BY (f2.fare_status = 'published') DESC, f2.amount ASC, f2.id ASC LIMIT 1) AS currency,
+              (SELECT f2.fare_status FROM fares f2 WHERE f2.flight_schedule_id = fs.id
+                 AND f2.fare_status IN ('published', 'unverified')
+               ORDER BY (f2.fare_status = 'published') DESC, f2.amount ASC, f2.id ASC LIMIT 1) AS fareStatus,
               (SELECT COUNT(*) FROM fares fc WHERE fc.flight_schedule_id = fs.id AND fc.fare_status = 'published') AS publishedFares,
               fs.aircraft, fs.baggage_kg AS baggageKg, fs.cabin_baggage_kg AS cabinBaggageKg, fs.seat_capacity AS seatCapacity,
               fs.seat_rows AS seatRows, fs.seat_columns AS seatColumns
@@ -61,11 +85,6 @@ const Admin = {
        JOIN airlines al ON al.id = fs.airline_id
        JOIN airports dep ON dep.id = fs.departure_airport_id
        JOIN airports arr ON arr.id = fs.arrival_airport_id
-       LEFT JOIN fares f ON f.id = (
-         SELECT f2.id FROM fares f2 WHERE f2.flight_schedule_id = fs.id
-           AND f2.fare_status IN ('published', 'unverified')
-         ORDER BY (f2.fare_status = 'published') DESC, f2.amount ASC, f2.id ASC LIMIT 1
-       )
        ORDER BY fs.departure_at DESC LIMIT 500`,
     );
     return rows.map(mapFlight);
@@ -118,10 +137,8 @@ const Admin = {
     if (effectiveUntil && (!isDate(effectiveUntil) || effectiveUntil < effectiveFrom)) {
       throw new HttpError(400, "“Runs until” must be a valid date on or after the first departure date.");
     }
-    const weekday = new Date(`${effectiveFrom}T00:00:00Z`).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" });
-    const operatingDays = Array.isArray(input.operatingDays) && input.operatingDays.length ? [...new Set(input.operatingDays)] : [weekday];
+    const operatingDays = Array.isArray(input.operatingDays) && input.operatingDays.length ? [...new Set(input.operatingDays)] : validDays;
     if (operatingDays.some((day) => !validDays.includes(day))) throw new HttpError(400, "Choose valid operating days.");
-    if (!operatingDays.includes(weekday)) throw new HttpError(400, `The first departure is a ${weekday}, so ${weekday} must be an operating day.`);
 
     const dataSource = String(input.dataSource || "").trim().slice(0, 255) || "Tripzo admin";
     const sourceUrl = String(input.sourceUrl || "").trim() || null;

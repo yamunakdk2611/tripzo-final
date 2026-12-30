@@ -113,7 +113,7 @@ Saved plans open at `/planner/<id>` and are listed on the account page and below
 
 ## Flights
 
-Customers can choose Any Time or enter a local departure time. API callers send a manual time as `departureTime=HH:MM` to `GET /api/flights/search`; `seatsNeeded` optionally sets the seated-party size (1–9, default 1). Timed searches include bookable flights within `FLIGHT_SEARCH_WINDOW_MINUTES` (default 120 minutes), ordered by absolute time difference with earlier flights first for ties. Any Time results use departure-time order. Set `FLIGHT_SEARCH_WINDOW_MINUTES` in the server environment to change the window.
+Customers can choose Any Time or enter a local departure time. API callers send a manual time as `departureTime=HH:MM` to `GET /api/flights/search`; `seatsNeeded` optionally sets the seated-party size (1–9, default 1). Timed searches include all bookable flights for the selected travel date, ordered by absolute time difference with earlier flights first for ties. Any Time results use departure-time order.
 
 **Search** (`GET /api/flights/search?from&to&date[&cabinClass]`) is open to everyone: one way or round trip, within Nepal or international, adults, children (2–11) and infants (under 2, on a lap; at most one per adult; at most 9 seated travellers). Results come only from `flight_schedules` and `fares`: flights that run on that weekday within the schedule's validity, that haven't left yet (each airport's time zone), with airline and logo, times local to each airport, duration, operating days, validity, data source, baggage, cancellation rules and every fare shown per cabin. The cabin filter offers only cabins that have fares.
 

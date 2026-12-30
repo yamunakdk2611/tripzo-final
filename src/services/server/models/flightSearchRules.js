@@ -10,12 +10,11 @@ export function hasCapacity(seatsAvailable, seatsNeeded = 1) {
 }
 
 /**
- * Keep flights inside the configured window around a requested local time and rank them by
- * absolute difference. Without a requested time, return all flights in departure order.
+ * Rank every flight by distance from a requested local time. Without a requested time, return
+ * all flights in departure order.
  */
-export function rankFlightTimes(flights, requestedTime = null, windowMinutes = 120) {
+export function rankFlightTimes(flights, requestedTime = null) {
   const target = minuteOfDay(requestedTime);
-  const window = Number.isFinite(Number(windowMinutes)) ? Math.max(0, Number(windowMinutes)) : 120;
   const ranked = flights
     .map((flight) => {
       const departure = minuteOfDay(flight.dep);
@@ -23,8 +22,7 @@ export function rankFlightTimes(flights, requestedTime = null, windowMinutes = 1
       const difference = target === null ? null : departure - target;
       return { flight: { ...flight, departureTimeDifferenceMinutes: difference }, departure, difference };
     })
-    .filter(Boolean)
-    .filter(({ difference }) => difference === null || Math.abs(difference) <= window);
+    .filter(Boolean);
 
   ranked.sort((left, right) => {
     if (target !== null) {

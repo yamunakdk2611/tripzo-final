@@ -393,9 +393,9 @@ export async function verifyPayment(adapter, reference, body = {}) {
   let result;
   if (provider === "esewa") {
     if (body.data) {
-      const { transactionUuid } = readEsewaResponse(body.data);
-      if (transactionUuid !== target.transactionReference) {
-        throw new HttpError(409, "This eSewa response belongs to a different payment attempt.");
+      const response = readEsewaResponse(body.data);
+      if (response.transactionUuid !== target.transactionReference || Number(response.totalAmount) !== Number(amount)) {
+        throw new HttpError(409, "This eSewa response belongs to a different payment attempt or amount.");
       }
     }
     result = await esewaStatus({ transactionUuid: target.transactionReference, amount });

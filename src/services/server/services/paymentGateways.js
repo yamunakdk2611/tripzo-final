@@ -85,7 +85,7 @@ export function esewaForm({ transactionUuid, amount, successUrl, failureUrl }) {
 
 /** Decodes the `data` eSewa appends to success_url and checks its signature. */
 export function readEsewaResponse(encoded) {
-  const { secretKey } = requireEsewa();
+  const { productCode, secretKey } = requireEsewa();
   let data;
   try {
     data = JSON.parse(Buffer.from(String(encoded), "base64").toString("utf8"));
@@ -94,9 +94,19 @@ export function readEsewaResponse(encoded) {
   }
   const names = String(data?.signed_field_names || "").split(",").filter(Boolean);
   if (!names.length || !data.signature) throw new HttpError(400, "The eSewa response is not signed.");
+  if (["total_amount", "transaction_uuid", "product_code"].some((name) => !names.includes(name))) {
+    throw new HttpError(400, "The eSewa response is missing signed payment details.");
+  }
   const expected = sign(secretKey, names.map((name) => `${name}=${data[name] ?? ""}`).join(","));
   if (!safeEqual(expected, data.signature)) throw new HttpError(400, "The eSewa response signature is invalid.");
-  return { transactionUuid: String(data.transaction_uuid || "") };
+  const totalAmount = Number(data.total_amount);
+  if (!String(data.transaction_uuid || "") || !Number.isFinite(totalAmount) || totalAmount <= 0) {
+    throw new HttpError(400, "The eSewa response contains invalid payment details.");
+  }
+  if (String(data.product_code || "") !== productCode) {
+    throw new HttpError(409, "The eSewa response belongs to a different product code.");
+  }
+  return { transactionUuid: String(data.transaction_uuid), totalAmount: esewaAmount(totalAmount), productCode };
 }
 
 /** Returns `paid`, `pending` or `failed` using eSewa's status API, which is the source of truth. */
@@ -107,10 +117,15 @@ export async function esewaStatus({ transactionUuid, amount }) {
   const { status, body } = await callGateway("eSewa", `${ESEWA_STATUS_URL}?${query}`, { headers: { Accept: "application/json" } });
   if (status !== 200 || !body?.status) throw new HttpError(502, "eSewa did not return a payment status. Please try again.");
 
+  if (
+    body.product_code !== productCode ||
+    body.transaction_uuid !== transactionUuid ||
+    !Number.isFinite(Number(body.total_amount)) ||
+    Number(body.total_amount) !== Number(totalAmount)
+  ) {
+    throw new HttpError(409, "eSewa reported a different payment than this booking expects.");
+  }
   if (body.status === "COMPLETE") {
-    if (body.transaction_uuid !== transactionUuid || Number(body.total_amount) !== Number(totalAmount)) {
-      throw new HttpError(409, "eSewa reported a different payment than this booking expects.");
-    }
     return { outcome: "paid", gatewayReference: String(body.ref_id || transactionUuid).slice(0, 64), gatewayStatus: body.status };
   }
   if (body.status === "PENDING" || body.status === "AMBIGUOUS") return { outcome: "pending", gatewayStatus: body.status };

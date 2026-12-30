@@ -123,23 +123,62 @@ const AdminManagement = {
   async updateUserStatus(id,status,actingAdminId){if(!['active','suspended'].includes(status))throw new HttpError(400,'Status must be active or suspended.');const c=await pool.getConnection();try{await c.beginTransaction();const[r]=await c.execute('SELECT role,account_status AS accountStatus FROM users WHERE id=? FOR UPDATE',[id]);if(!r.length)throw new HttpError(404,'User not found.');if(id===Number(actingAdminId)&&status!=='active')throw new HttpError(409,'You cannot suspend your own admin account.');if(r[0].role==='admin'&&r[0].accountStatus==='active'&&status!=='active'){const[admins]=await c.execute("SELECT id FROM users WHERE role='admin' AND account_status='active' ORDER BY id FOR UPDATE");if(admins.length<=1)throw new HttpError(409,'Cannot suspend the last active administrator.');}await c.execute('UPDATE users SET account_status=? WHERE id=?',[status,id]);await c.commit();}catch(e){await c.rollback();throw e;}finally{c.release();}},
   async updateUserRole(id,role,actingAdminId){if(!['admin','customer'].includes(role))throw new HttpError(400,'Role must be admin or customer.');const c=await pool.getConnection();try{await c.beginTransaction();const[r]=await c.execute('SELECT role,account_status AS accountStatus FROM users WHERE id=? FOR UPDATE',[id]);if(!r.length)throw new HttpError(404,'User not found.');if(['driver','provider'].includes(r[0].role))throw new HttpError(409,'Driver and partner accounts keep their role. Suspend the account or review it under Drivers or Partners instead.');if(id===Number(actingAdminId)&&role!=='admin')throw new HttpError(409,'You cannot demote your own admin account.');if(r[0].role==='admin'&&r[0].accountStatus==='active'&&role!=='admin'){const[admins]=await c.execute("SELECT id FROM users WHERE role='admin' AND account_status='active' ORDER BY id FOR UPDATE");if(admins.length<=1)throw new HttpError(409,'Cannot demote the last active administrator.');}await c.execute('UPDATE users SET role=? WHERE id=?',[role,id]);await c.commit();}catch(e){await c.rollback();throw e;}finally{c.release();}},
   async fares(){const[r]=await pool.execute(`SELECT f.id,f.flight_schedule_id AS flightId,fs.flight_number AS flightNumber,dep.iata_code AS fromCode,arr.iata_code AS toCode,f.amount,f.currency,f.fare_type AS fareType,f.cabin_class AS cabinClass,f.refundable,f.fare_status AS fareStatus,f.fare_source AS fareSource,f.source_verified_at AS verifiedAt,DATE_FORMAT(f.valid_from,'%Y-%m-%dT%H:%i') AS validFrom,DATE_FORMAT(f.valid_until,'%Y-%m-%dT%H:%i') AS validUntil,f.checked_baggage_kg AS checkedBaggageKg,f.cabin_baggage_kg AS cabinBaggageKg,f.cancellation_policy AS cancellationPolicy,f.booking_conditions AS bookingConditions FROM fares f JOIN flight_schedules fs ON fs.id=f.flight_schedule_id JOIN airports dep ON dep.id=fs.departure_airport_id JOIN airports arr ON arr.id=fs.arrival_airport_id ORDER BY f.created_at DESC LIMIT 500`);return r.map(x=>({...x,amount:Number(x.amount),refundable:Boolean(Number(x.refundable))}));},
-  /** Validated fare columns. Only a published fare can be booked; publishing records when it was checked. */
+  /** Validated fare fields; publication records a verification timestamp only after explicit admin attestation. */
   fareInput(x){
     const amount=Number(x.amount),currency=String(x.currency||'').trim().toUpperCase(),status=String(x.fareStatus||'unverified'),cabinClass=String(x.cabinClass||'economy');
     if(!Number.isFinite(amount)||amount<0||amount>999999999||!/^[A-Z]{3}$/.test(currency))throw new HttpError(400,"Enter a valid amount and three-letter currency.");
     if(!['published','expired','unverified'].includes(status))throw new HttpError(400,"Choose a valid fare status.");
     if(!['economy','premium_economy','business','first'].includes(cabinClass))throw new HttpError(400,"Choose a valid cabin class.");
     if(status==='published'&&amount<=0)throw new HttpError(400,"A published fare needs a price above zero.");
-    const when=(v,label)=>{const t=String(v??'').trim();if(!t)return null;if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(t)||Number.isNaN(Date.parse(`${t}Z`)))throw new HttpError(400,`${label} must be a valid date and time.`);return t.replace('T',' ');};
+    const when=(v,label)=>{
+      const t=String(v??'').trim();
+      if(!t)return null;
+      const normalized=t.length===16?`${t}:00`:t;
+      if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(normalized)||Number(normalized.slice(0,4))<1000){
+        throw new HttpError(400,`${label} must be a valid date and time.`);
+      }
+      const parsed=new Date(`${normalized}Z`);
+      if(Number.isNaN(parsed.valueOf())||parsed.toISOString().slice(0,19)!==normalized){
+        throw new HttpError(400,`${label} must be a valid date and time.`);
+      }
+      return normalized.replace('T',' ');
+    };
     const validFrom=when(x.validFrom,'Valid from'),validUntil=when(x.validUntil,'Valid until');
     if(validFrom&&validUntil&&validUntil<=validFrom)throw new HttpError(400,"Valid until must be after valid from.");
     const kg=(v,max,label)=>{if(v===undefined||v===null||v==='')return null;const n=Number(v);if(!Number.isSafeInteger(n)||n<0||n>max)throw new HttpError(400,`${label} must be a whole number from 0 to ${max}.`);return n;};
     const text=(v,max)=>String(v??'').trim().slice(0,max)||null;
-    return{amount,currency,status,cabinClass,fareType:requiredText(x.fareType,50,'Fare name'),fareSource:requiredText(x.fareSource,255,'Fare source'),validFrom,validUntil,refundable:x.refundable===true||x.refundable==='true'||x.refundable===1?1:0,checkedBaggageKg:kg(x.checkedBaggageKg,100,'Checked baggage'),cabinBaggageKg:kg(x.cabinBaggageKg,30,'Cabin baggage'),cancellationPolicy:text(x.cancellationPolicy,1000),bookingConditions:text(x.bookingConditions,1000)};
+    const fareSource=requiredText(x.fareSource,255,'Fare source');
+    const verifyFare=x.verifyFare===true||x.verifyFare==='true'||x.verifyFare===1||x.verifyFare==='1';
+    if(verifyFare&&status!=='published')throw new HttpError(400,'Set the fare status to published when verifying it.');
+    return{amount,currency,status,cabinClass,fareType:requiredText(x.fareType,50,'Fare name'),fareSource,verifyFare,validFrom,validUntil,refundable:x.refundable===true||x.refundable==='true'||x.refundable===1?1:0,checkedBaggageKg:kg(x.checkedBaggageKg,100,'Checked baggage'),cabinBaggageKg:kg(x.cabinBaggageKg,30,'Cabin baggage'),cancellationPolicy:text(x.cancellationPolicy,1000),bookingConditions:text(x.bookingConditions,1000)};
   },
-  async updateFare(id,x){const v=this.fareInput(x);const[r]=await pool.execute("UPDATE fares SET amount=?,currency=?,fare_type=?,cabin_class=?,refundable=?,fare_status=?,fare_source=?,source_verified_at=IF(?='published',NOW(),NULL),valid_from=?,valid_until=?,checked_baggage_kg=?,cabin_baggage_kg=?,cancellation_policy=?,booking_conditions=? WHERE id=?",[v.amount,v.currency,v.fareType,v.cabinClass,v.refundable,v.status,v.fareSource,v.status,v.validFrom,v.validUntil,v.checkedBaggageKg,v.cabinBaggageKg,v.cancellationPolicy,v.bookingConditions,id]);if(!r.affectedRows)throw new HttpError(404,"Fare not found.");return v.status;},
-  async createFare(x){const flightId=intId(x.flightId);if(!flightId)throw new HttpError(400,'Choose a flight schedule.');const v=this.fareInput(x);const [f]=await pool.execute("SELECT id FROM flight_schedules WHERE id=?",[flightId]);if(!f.length)throw new HttpError(404,'Flight schedule not found.');const[r]=await pool.execute("INSERT INTO fares(flight_schedule_id,amount,currency,fare_type,cabin_class,refundable,fare_status,fare_source,source_verified_at,valid_from,valid_until,checked_baggage_kg,cabin_baggage_kg,cancellation_policy,booking_conditions) VALUES(?,?,?,?,?,?,?,?,IF(?='published',NOW(),NULL),?,?,?,?,?,?)",[flightId,v.amount,v.currency,v.fareType,v.cabinClass,v.refundable,v.status,v.fareSource,v.status,v.validFrom,v.validUntil,v.checkedBaggageKg,v.cabinBaggageKg,v.cancellationPolicy,v.bookingConditions]);return{id:r.insertId,status:v.status};},
-  async deleteFare(id){const[r]=await pool.execute("UPDATE fares SET fare_status='expired' WHERE id=? AND fare_status<>'expired'",[id]);if(!r.affectedRows)throw new HttpError(404,'Fare not found or expired.');},
+  async updateFare(id,x){
+    const v=this.fareInput(x),connection=await pool.getConnection();
+    try{
+      await connection.beginTransaction();
+      const [rows]=await connection.execute("SELECT amount,currency,fare_source AS fareSource,fare_status AS fareStatus,source_verified_at AS verifiedAt FROM fares WHERE id=? FOR UPDATE",[id]);
+      if(!rows.length)throw new HttpError(404,"Fare not found.");
+      const current=rows[0],detailsChanged=Number(current.amount)!==v.amount||String(current.currency??'')!==v.currency||String(current.fareSource??'')!==v.fareSource;
+      const alreadyVerified=current.fareStatus==='published'&&Boolean(current.verifiedAt);
+      if(v.status==='published'&&!v.verifyFare&&(!alreadyVerified||detailsChanged)){
+        throw new HttpError(400,'Explicitly verify this fare against its source before publishing it.');
+      }
+      const verifiedAt=v.status!=='published'?null:v.verifyFare?true:current.verifiedAt;
+      await connection.execute("UPDATE fares SET amount=?,currency=?,fare_type=?,cabin_class=?,refundable=?,fare_status=?,fare_source=?,source_verified_at=IF(?=1,NOW(),?),valid_from=?,valid_until=?,checked_baggage_kg=?,cabin_baggage_kg=?,cancellation_policy=?,booking_conditions=? WHERE id=?",[v.amount,v.currency,v.fareType,v.cabinClass,v.refundable,v.status,v.fareSource,verifiedAt===true?1:0,verifiedAt===true?null:verifiedAt,v.validFrom,v.validUntil,v.checkedBaggageKg,v.cabinBaggageKg,v.cancellationPolicy,v.bookingConditions,id]);
+      await connection.commit();
+      return v.status;
+    }catch(error){await connection.rollback();throw error;}finally{connection.release();}
+  },
+  async createFare(x){
+    const flightId=intId(x.flightId);if(!flightId)throw new HttpError(400,'Choose a flight schedule.');
+    const v=this.fareInput(x);
+    if(v.status==='published'&&!v.verifyFare)throw new HttpError(400,'Explicitly verify this fare against its source before publishing it.');
+    const [f]=await pool.execute("SELECT id FROM flight_schedules WHERE id=?",[flightId]);
+    if(!f.length)throw new HttpError(404,'Flight schedule not found.');
+    const [r]=await pool.execute("INSERT INTO fares(flight_schedule_id,amount,currency,fare_type,cabin_class,refundable,fare_status,fare_source,source_verified_at,valid_from,valid_until,checked_baggage_kg,cabin_baggage_kg,cancellation_policy,booking_conditions) VALUES(?,?,?,?,?,?,?,?,IF(?=1,NOW(),NULL),?,?,?,?,?,?)",[flightId,v.amount,v.currency,v.fareType,v.cabinClass,v.refundable,v.status,v.fareSource,v.verifyFare?1:0,v.validFrom,v.validUntil,v.checkedBaggageKg,v.cabinBaggageKg,v.cancellationPolicy,v.bookingConditions]);
+    return{id:r.insertId,status:v.status};
+  },
+  async deleteFare(id){const[r]=await pool.execute("UPDATE fares SET fare_status='expired',source_verified_at=NULL WHERE id=? AND fare_status<>'expired'",[id]);if(!r.affectedRows)throw new HttpError(404,'Fare not found or expired.');},
 
   async auditLogs(){const[r]=await pool.execute("SELECT l.id,l.action,l.entity_type AS entityType,l.entity_id AS entityId,l.description,l.ip_address AS ipAddress,l.user_agent AS userAgent,l.created_at AS createdAt,u.full_name AS adminName FROM admin_audit_logs l JOIN users u ON u.id=l.admin_user_id ORDER BY l.created_at DESC LIMIT 500");return r;},
   async profile(adminId){const[r]=await pool.execute("SELECT id,full_name AS fullName,email,role,account_status AS accountStatus,created_at AS createdAt FROM users WHERE id=?",[adminId]);if(!r.length)throw new HttpError(404,"Admin account not found.");return r[0];},

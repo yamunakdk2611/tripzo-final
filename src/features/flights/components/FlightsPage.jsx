@@ -235,10 +235,8 @@ function FlightsContent() {
               ) : outboundItems.length === 0 ? (
                 <EmptyState
                   icon={Plane}
-                  title={query.departureTime ? 'No bookable flights near that time' : 'No bookable flights on this date'}
-                  description={query.departureTime
-                    ? `No eligible flight is near ${query.departureTime}. Try another time or choose Any Time.`
-                    : 'Try another date or route. Tripzo lists flights with an available published fare and seats in its allocation.'}
+                  title="No bookable flights on this date"
+                  description="Try another date or route. Tripzo lists flights with an available published fare and seats in its allocation."
                 />
               ) : (
                 <FlightResults

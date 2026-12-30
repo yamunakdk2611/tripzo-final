@@ -6,14 +6,8 @@ export const HOLD_MINUTES = 30;
 export const CABIN_CLASSES = ["economy", "premium_economy", "business", "first"];
 export const NEPAL_COUNTRY = "NP";
 const NEPAL_ZONE = "Asia/Kathmandu";
-const configuredSearchWindow = Number(process.env.FLIGHT_SEARCH_WINDOW_MINUTES);
-export const FLIGHT_SEARCH_WINDOW_MINUTES =
-  process.env.FLIGHT_SEARCH_WINDOW_MINUTES?.trim() && Number.isFinite(configuredSearchWindow) && configuredSearchWindow >= 0 && configuredSearchWindow <= 1440
-    ? Math.floor(configuredSearchWindow)
-    : 120;
-
-export const holdsSeats = (alias) =>
-  `(${alias}.booking_status IN ('CONFIRMED','COMPLETED') OR (${alias}.booking_status = 'PENDING_PAYMENT' AND ${alias}.created_at >= NOW() - INTERVAL ${HOLD_MINUTES} MINUTE))`;
+export const holdsSeats = (alias, paymentAlias = "dp") =>
+  `(${alias}.booking_status IN ('CONFIRMED','COMPLETED') OR (${alias}.booking_status = 'PENDING_PAYMENT' AND ${alias}.created_at >= NOW() - INTERVAL ${HOLD_MINUTES} MINUTE AND (${paymentAlias}.payment_status IS NULL OR ${paymentAlias}.payment_status = 'PENDING')))`;
 
 /** "AB-CD" means seats A and B, an aisle, then C and D. */
 export function seatMap(rows, columns) {
@@ -36,9 +30,11 @@ export const mapSeats = (map) => (map ? map.rows.flatMap((row) => row.blocks.fla
 export async function takenSeats(connection, scheduleId, date, excludeBookingId = 0) {
   const [rows] = await connection.execute(
     `SELECT p.seat_number AS seat FROM passengers p JOIN bookings b ON b.id = p.booking_id
+     LEFT JOIN demo_payments dp ON dp.booking_id = b.id
      WHERE b.flight_schedule_id = ? AND b.travel_date = ? AND b.id <> ? AND p.seat_number IS NOT NULL AND ${holdsSeats("b")}
      UNION ALL
      SELECT p.return_seat_number FROM passengers p JOIN bookings b ON b.id = p.booking_id
+     LEFT JOIN demo_payments dp ON dp.booking_id = b.id
      WHERE b.return_schedule_id = ? AND b.return_date = ? AND b.id <> ? AND p.return_seat_number IS NOT NULL AND ${holdsSeats("b")}`,
     [scheduleId, date, excludeBookingId, scheduleId, date, excludeBookingId],
   );
@@ -49,6 +45,7 @@ export async function takenSeats(connection, scheduleId, date, excludeBookingId 
 export async function seatedCount(connection, scheduleId, date, excludeBookingId = 0) {
   const [[row]] = await connection.execute(
     `SELECT COUNT(*) AS n FROM passengers p JOIN bookings b ON b.id = p.booking_id
+     LEFT JOIN demo_payments dp ON dp.booking_id = b.id
      WHERE p.passenger_type <> 'INFANT' AND b.id <> ? AND ${holdsSeats("b")}
        AND ((b.flight_schedule_id = ? AND b.travel_date = ?) OR (b.return_schedule_id = ? AND b.return_date = ?))`,
     [excludeBookingId, scheduleId, date, scheduleId, date],
@@ -58,6 +55,7 @@ export async function seatedCount(connection, scheduleId, date, excludeBookingId
 
 const SOLD_SEATS = `(
   SELECT COUNT(*) FROM passengers p JOIN bookings b ON b.id = p.booking_id
+  LEFT JOIN demo_payments dp ON dp.booking_id = b.id
   WHERE p.passenger_type <> 'INFANT' AND ${holdsSeats("b")}
     AND ((b.flight_schedule_id = fs.id AND b.travel_date = search.travel_date)
       OR (b.return_schedule_id = fs.id AND b.return_date = search.travel_date))
@@ -262,7 +260,7 @@ const Flight = {
     const eligible = results.filter(
       (flight) => flight.lowestFare && hasCapacity(flight.seatsAvailable, seatsNeeded),
     );
-    return rankFlightTimes(eligible, departureTime, FLIGHT_SEARCH_WINDOW_MINUTES);
+    return rankFlightTimes(eligible, departureTime);
   },
 
   /**

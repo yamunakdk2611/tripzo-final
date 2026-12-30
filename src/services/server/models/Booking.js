@@ -225,7 +225,8 @@ const Booking = {
               b.cabin_class AS cabinClass, b.contact_email AS contactEmail, b.contact_phone AS contactPhone,
               b.base_amount AS baseAmount, b.addons_amount AS addonsAmount, b.discount_amount AS discount,
               b.tax_amount AS tax, b.service_fee AS serviceFee, b.created_at AS createdAt,
-              b.booking_status = 'PENDING_PAYMENT' AND b.created_at >= NOW() - INTERVAL ${HOLD_MINUTES} MINUTE AS holdActive,
+              b.booking_status = 'PENDING_PAYMENT' AND b.created_at >= NOW() - INTERVAL ${HOLD_MINUTES} MINUTE
+                AND (dp.payment_status IS NULL OR dp.payment_status = 'PENDING') AS holdActive,
               TIMESTAMPDIFF(SECOND, NOW(), b.created_at + INTERVAL ${HOLD_MINUTES} MINUTE) AS holdSeconds,
               ${leg("o", "fs", "f")}, ${leg("r", "rfs", "rf")},
               fo.airline AS offerAirline, fo.flight_number AS offerFlightNumber, fo.origin_code AS offerFromCode,

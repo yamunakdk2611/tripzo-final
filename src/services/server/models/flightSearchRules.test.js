@@ -17,18 +17,17 @@ test("requested-time results sort by absolute difference and retain actual depar
   assert.deepEqual(results.map((item) => item.departureTimeDifferenceMinutes), [-15, 15, 45, 75]);
 });
 
-test("requested-time results exclude flights outside either side of the window", () => {
+test("requested-time results keep flights outside two hours and rank the closest first", () => {
   const results = rankFlightTimes(
     [flight(1, "11:44"), flight(2, "11:45"), flight(3, "15:45"), flight(4, "15:46")],
     "13:45",
-    120,
   );
 
-  assert.deepEqual(results.map((item) => item.id), [2, 3]);
+  assert.deepEqual(results.map((item) => item.id), [2, 3, 1, 4]);
 });
 
 test("equal time differences put the earlier flight first", () => {
-  const results = rankFlightTimes([flight(2, "14:00"), flight(1, "13:30")], "13:45", 120);
+  const results = rankFlightTimes([flight(2, "14:00"), flight(1, "13:30")], "13:45");
 
   assert.deepEqual(results.map((item) => item.id), [1, 2]);
 });
