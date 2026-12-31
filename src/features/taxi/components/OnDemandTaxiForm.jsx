@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { toast } from 'sonner';
 
 import { Field, Input, Select } from '@/components/common/form';
@@ -12,6 +12,7 @@ import { formatMoney, nowTimeInNepal, todayInNepal } from '@/lib/format';
 import { errorMessage } from '@/services/api';
 
 function PlaceField({ label, value, onChange }) {
+  const listId = useId();
   const [text, setText] = useState('');
   const [items, setItems] = useState([]);
   const [busy, setBusy] = useState(false);
@@ -27,9 +28,24 @@ function PlaceField({ label, value, onChange }) {
     }, 350);
     return () => { clearTimeout(timer); controller.abort(); };
   }, [text]);
-  return <Field label={label} hint={error || (busy ? 'Searching Nepal locations…' : '')}>
-    <Input value={value?.label || text} placeholder="Search a place in Nepal" onChange={(event) => { setText(event.target.value); onChange(null); }} />
-    {!value && text.trim().length >= 3 && items.length > 0 ? <ul className="mt-1 rounded-lg border border-line bg-white shadow-lg" role="listbox">{items.map((place) => <li key={`${place.lat},${place.lng}`}><button type="button" className="w-full px-3 py-2 text-left text-sm hover:bg-mist" onClick={() => { onChange(place); setText(''); setItems([]); }}>{place.label}</button></li>)}</ul> : null}
+  return <Field label={label} hint={error || (busy ? 'Searching Nepal locations…' : !value && text.trim().length >= 3 && !items.length ? 'No matching places found. Try a nearby landmark or city.' : '')}>
+    <Input
+      value={value?.label || text}
+      placeholder="Search a place in Nepal"
+      role="combobox"
+      aria-autocomplete="list"
+      aria-expanded={!value && items.length > 0}
+      aria-controls={listId}
+      onChange={(event) => {
+        const nextText = event.target.value;
+        setText(nextText);
+        setItems([]);
+        setError('');
+        setBusy(nextText.trim().length >= 3);
+        onChange(null);
+      }}
+    />
+    {!value && text.trim().length >= 3 && items.length > 0 ? <ul id={listId} className="mt-1 max-h-60 overflow-y-auto rounded-lg border border-line bg-white shadow-lg" role="listbox">{items.map((place) => <li key={`${place.lat},${place.lng}`} role="option" aria-selected="false"><button type="button" className="min-h-11 w-full px-3 py-2 text-left text-sm hover:bg-mist focus-visible:bg-mist focus-visible:outline-none" onClick={() => { onChange(place); setText(''); setItems([]); }}>{place.label}</button></li>)}</ul> : null}
   </Field>;
 }
 

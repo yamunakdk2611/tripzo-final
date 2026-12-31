@@ -29,6 +29,9 @@ export function busQueryString(query) {
   return params.toString();
 }
 
+const cityKey = (value) => String(value || '').trim().replace(/\s+/g, ' ').toLowerCase();
+const cityLabel = (value) => String(value || '').trim().replace(/\s+/g, ' ');
+
 /** Search by city pair. Only pairs that have upcoming departures are offered. */
 export function BusSearchForm({ cities, defaultValues = {}, searching = false, onSearch, className }) {
   const [values, setValues] = useState({
@@ -40,9 +43,23 @@ export function BusSearchForm({ cities, defaultValues = {}, searching = false, o
   });
   const [error, setError] = useState('');
 
-  const origins = useMemo(() => [...new Set(cities.map((pair) => pair.fromCity))].sort(), [cities]);
+  const origins = useMemo(() => {
+    const unique = new Map();
+    cities.forEach((pair) => {
+      const label = cityLabel(pair.fromCity);
+      if (label && !unique.has(cityKey(label))) unique.set(cityKey(label), label);
+    });
+    return [...unique.values()].sort((a, b) => a.localeCompare(b));
+  }, [cities]);
   const destinations = useMemo(
-    () => [...new Set(cities.filter((pair) => pair.fromCity === values.from).map((pair) => pair.toCity))].sort(),
+    () => {
+      const unique = new Map();
+      cities.filter((pair) => cityKey(pair.fromCity) === cityKey(values.from)).forEach((pair) => {
+        const label = cityLabel(pair.toCity);
+        if (label && !unique.has(cityKey(label))) unique.set(cityKey(label), label);
+      });
+      return [...unique.values()].sort((a, b) => a.localeCompare(b));
+    },
     [cities, values.from],
   );
 

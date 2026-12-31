@@ -30,23 +30,34 @@ const FEATURES = [
   { icon: Car, title: 'Flexible payment', text: 'Pay the driver in cash or pay online' },
 ];
 
+const locationKey = (value) => String(value || '').trim().replace(/\s+/g, ' ').toLowerCase();
+
 function FareFinder({ routes, disabled, onFound }) {
   const pickups = useMemo(
-    () => [...new Set(routes.map((route) => route.pickupLocation))].sort(),
+    () => {
+      const unique = new Map();
+      routes.forEach((route) => {
+        const label = String(route.pickupLocation || '').trim().replace(/\s+/g, ' ');
+        if (label && !unique.has(locationKey(label))) unique.set(locationKey(label), label);
+      });
+      return [...unique.values()].sort((a, b) => a.localeCompare(b));
+    },
     [routes],
   );
   const [pickup, setPickup] = useState('');
   const [destination, setDestination] = useState('');
   const [error, setError] = useState('');
-  const destinations = routes
-    .filter((route) => route.pickupLocation === pickup)
-    .map((route) => route.destination);
+  const destinations = [...new Map(routes
+    .filter((route) => locationKey(route.pickupLocation) === locationKey(pickup))
+    .map((route) => String(route.destination || '').trim().replace(/\s+/g, ' '))
+    .filter(Boolean)
+    .map((name) => [locationKey(name), name])).values()].sort((a, b) => a.localeCompare(b));
 
   function submit(event) {
     event.preventDefault();
     if (!pickup || !destination) return setError('Choose a pickup and a drop-off.');
     const route = routes.find(
-      (item) => item.pickupLocation === pickup && item.destination === destination,
+      (item) => locationKey(item.pickupLocation) === locationKey(pickup) && locationKey(item.destination) === locationKey(destination),
     );
     if (!route) return setError('There is no route between these places.');
     onFound(route.slug);

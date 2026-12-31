@@ -77,12 +77,15 @@ function Segmented({ legend, name, value, options, onChange }) {
 
 /** Airports offered for each end of the trip. Domestic = both in Nepal; international = the two in different countries. */
 function airportChoices(airports, routes, scope, from) {
+  const code = (value) => String(value || '').trim().toUpperCase();
+  const country = (value) => String(value || '').trim().toUpperCase();
   const matching = routes.filter((route) => scope === 'domestic'
-    ? route.fromCountry === NEPAL && route.toCountry === NEPAL
-    : route.fromCountry !== route.toCountry);
-  const airportByCode = new Map(airports.map((airport) => [airport.iata_code, airport]));
-  const origins = [...new Set(matching.map((route) => route.fromCode))].map((code) => airportByCode.get(code)).filter(Boolean);
-  const destinationCodes = matching.filter((route) => !from || route.fromCode === from).map((route) => route.toCode);
+    ? country(route.fromCountry) === NEPAL && country(route.toCountry) === NEPAL
+    : country(route.fromCountry) !== country(route.toCountry));
+  const airportByCode = new Map(airports.map((airport) => [code(airport.iata_code), airport]));
+  const origins = [...new Set(matching.map((route) => code(route.fromCode)))].map((iata) => airportByCode.get(iata)).filter(Boolean);
+  const selectedFrom = code(from);
+  const destinationCodes = matching.filter((route) => !selectedFrom || code(route.fromCode) === selectedFrom).map((route) => code(route.toCode));
   const destinations = [...new Set(destinationCodes)].map((code) => airportByCode.get(code)).filter(Boolean);
   return { origins, destinations };
 }
