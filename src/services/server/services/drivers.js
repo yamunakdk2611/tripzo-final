@@ -306,6 +306,82 @@ export async function reviewDriver(adminId, idValue, input) {
   return adminDriverDetail(id);
 }
 
+const adminDriverStatusSchema = z.object({ status: z.enum(["active", "inactive"], { error: "Choose an account status." }) });
+const adminDriverVehicleSchema = z.object({ vehicleTypeId: field.id });
+
+/** Admin may disable an approved driver; an active trip must finish first. */
+export async function setAdminDriverStatus(idValue, input) {
+  const id = routeId(idValue, "Driver not found.");
+  const { status } = parse(adminDriverStatusSchema, input);
+  const result = await inTransaction(async (connection) => {
+    const [rows] = await connection.execute(
+      "SELECT id, user_id AS userId, approval_status AS approvalStatus, current_booking_id AS currentBookingId FROM taxi_drivers WHERE id = ? FOR UPDATE",
+      [id],
+    );
+    const driver = rows[0];
+    if (!driver) throw new HttpError(404, "Driver not found.");
+    if (status === "active" && driver.approvalStatus !== "approved") {
+      throw new HttpError(409, "Approve the driver application before activating the account.");
+    }
+    if (status === "inactive" && driver.currentBookingId) {
+      const [rides] = await connection.execute("SELECT status FROM taxi_bookings WHERE id = ?", [driver.currentBookingId]);
+      if (rides[0] && DRIVER_ON_RIDE.includes(rides[0].status)) throw new HttpError(409, "The driver must finish the current ride before deactivation.");
+    }
+    await connection.execute(
+      "UPDATE taxi_drivers SET status = ?, availability = IF(? = 'inactive', 'offline', availability) WHERE id = ?",
+      [status, status, id],
+    );
+    await Notification.create(connection, {
+      userId: driver.userId,
+      category: "driver_account",
+      title: status === "active" ? "Your driver account is active" : "Your driver account is inactive",
+      body: status === "active" ? "You can go online when you are ready." : "Your account is offline. Contact Tripzo if you need help.",
+      link: "/driver",
+    });
+    return { currentBookingId: driver.currentBookingId };
+  });
+  if (status === "inactive" && result.currentBookingId) await withdrawOfferFrom(id);
+  return adminDriverDetail(id);
+}
+
+/** Changing the service/vehicle assignment takes the driver offline until an admin reviews it again. */
+export async function assignDriverVehicleType(adminId, idValue, input) {
+  const id = routeId(idValue, "Driver not found.");
+  const { vehicleTypeId } = parse(adminDriverVehicleSchema, input);
+  const result = await inTransaction(async (connection) => {
+    const [rows] = await connection.execute(
+      "SELECT id, user_id AS userId, vehicle_type_id AS vehicleTypeId, approval_status AS approvalStatus, current_booking_id AS currentBookingId FROM taxi_drivers WHERE id = ? FOR UPDATE",
+      [id],
+    );
+    const driver = rows[0];
+    if (!driver) throw new HttpError(404, "Driver not found.");
+    const [types] = await connection.execute("SELECT id, name FROM taxi_vehicle_types WHERE id = ? AND status = 'active'", [vehicleTypeId]);
+    if (!types.length) throw new HttpError(400, "Choose an active taxi service.");
+    if (Number(driver.vehicleTypeId) === vehicleTypeId) return { currentBookingId: null, changed: false };
+    if (driver.currentBookingId) {
+      const [rides] = await connection.execute("SELECT status FROM taxi_bookings WHERE id = ?", [driver.currentBookingId]);
+      if (rides[0] && DRIVER_ON_RIDE.includes(rides[0].status)) throw new HttpError(409, "The driver must finish the current ride before changing service assignment.");
+    }
+    await connection.execute(
+      `UPDATE taxi_drivers SET vehicle_type_id = ?, availability = 'offline',
+       review_note = IF(approval_status = 'approved', 'Taxi service assignment changed; waiting for review.', review_note),
+       approval_status = IF(approval_status = 'approved', 'pending', approval_status), reviewed_by = ?, reviewed_at = NOW()
+       WHERE id = ?`,
+      [vehicleTypeId, adminId, id],
+    );
+    await Notification.create(connection, {
+      userId: driver.userId,
+      category: "driver_account",
+      title: "Your taxi service assignment changed",
+      body: "Your vehicle details are waiting for admin review before you can go online.",
+      link: "/driver",
+    });
+    return { currentBookingId: driver.currentBookingId, changed: true };
+  });
+  if (result.currentBookingId && result.changed) await withdrawOfferFrom(id);
+  return adminDriverDetail(id);
+}
+
 const documentReviewSchema = z.object({
   status: z.enum(["accepted", "rejected"], { error: "Accept or reject the document." }),
   note: field.optionalText("The note", 500),

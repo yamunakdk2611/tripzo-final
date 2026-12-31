@@ -26,6 +26,8 @@ export function Navbar() {
   const open = openOn === pathname;
   const close = () => setOpenOn(null);
   const accountLabel = customer ? customer.fullName.split(' ')[0] : 'Sign in';
+  const accountHref = customer?.role === 'driver' ? '/driver' : '/account';
+  const accountText = loading ? 'Account' : customer?.role === 'driver' ? 'Driver dashboard' : accountLabel;
 
   useEffect(() => {
     if (!open) return undefined;
@@ -72,9 +74,9 @@ export function Navbar() {
           >
             Find booking
           </Link>
-          <Link href="/account" className={buttonVariants({ variant: 'ghost', className: 'h-10 px-3 text-base font-medium text-ink/70' })} aria-current={isCurrent('/account') ? 'page' : undefined}>
+          <Link href={accountHref} className={buttonVariants({ variant: 'ghost', className: 'h-10 px-3 text-base font-medium text-ink/70' })} aria-current={isCurrent(accountHref) ? 'page' : undefined}>
             <User aria-hidden="true" />
-            {loading ? 'Account' : accountLabel}
+            {accountText}
           </Link>
           <Link href="/#book" className={buttonVariants({ variant: 'accent', className: 'h-10 px-4 text-base font-medium' })}>
             Book a trip
@@ -96,7 +98,7 @@ export function Navbar() {
       {open ? (
         <nav id="mobile-menu" aria-label="Mobile" className="border-t border-line/60 bg-white px-4 pb-5 pt-3 shadow-sm lg:hidden">
           <ul className="space-y-1">
-            {[{ href: '/', label: 'Home' }, ...LINKS, { href: '/find-booking', label: 'Find booking' }, { href: '/account', label: customer ? `Account (${accountLabel})` : 'Sign in or register' }].map((link) => {
+            {[{ href: '/', label: 'Home' }, ...LINKS, { href: '/find-booking', label: 'Find booking' }, { href: accountHref, label: customer?.role === 'driver' ? 'Driver dashboard' : customer ? `Account (${accountLabel})` : 'Sign in or register' }].map((link) => {
               const current = isCurrent(link.href);
               return (
                 <li key={link.href}>

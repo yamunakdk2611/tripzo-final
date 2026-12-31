@@ -15,6 +15,7 @@ import { AuthPanel } from '@/features/account/components/AuthForms';
 import { useCustomer } from '@/features/account/components/CustomerProvider';
 import { PageBanner } from '@/features/content/components/PageBanner';
 import { TaxiBookingForm } from '@/features/taxi/components/TaxiBookingForm';
+import { OnDemandTaxiForm } from '@/features/taxi/components/OnDemandTaxiForm';
 import { taxiService } from '@/features/taxi/services/taxi';
 import { useRequest } from '@/hooks/useRequest';
 import { formatMoney } from '@/lib/format';
@@ -26,7 +27,7 @@ const FEATURES = [
   { icon: Banknote, title: 'Fixed fares', text: 'The price is set before you book' },
   { icon: RouteIcon, title: 'Set routes', text: 'Airport transfers on listed routes' },
   { icon: UserCheck, title: 'Driver details', text: 'Shown once a driver is assigned' },
-  { icon: Car, title: 'Pay in cash', text: 'Pay the driver at the end of the ride' },
+  { icon: Car, title: 'Flexible payment', text: 'Pay the driver in cash or pay online' },
 ];
 
 function FareFinder({ routes, disabled, onFound }) {
@@ -169,6 +170,7 @@ function TaxiContent() {
   const { customer } = useCustomer();
   const { data, error, loading, reload } = useRequest(() => taxiService.routes(), []);
   const [selectedSlug, setSelectedSlug] = useState(params.get('route') || '');
+  const [onDemand, setOnDemand] = useState(false);
   const formRef = useRef(null);
 
   const routes = data || [];
@@ -188,7 +190,7 @@ function TaxiContent() {
         photo={PHOTOS.taxiHero}
         eyebrow="Airport taxi"
         title="Airport Taxi Rides at Fixed Fares"
-        description="Pick a route, choose a pickup time and the car is booked. You see the fare before you book and pay the driver in cash."
+        description="Pick a route, choose a pickup time and vehicle, then pay your way: cash to the driver or online."
       >
         <HeroPanel features={FEATURES}>
           {error ? (
@@ -200,6 +202,16 @@ function TaxiContent() {
       </PageHero>
 
       <PageBanner pageKey="airport-taxi" />
+
+      <Container className="pt-8">
+        <div className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-line sm:p-7">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div><h2 className="text-2xl font-bold text-navy">Need a different pickup or destination?</h2><p className="mt-1 text-sm text-ink/65">Search Nepal locations, get a routed distance estimate and request an available taxi.</p></div>
+            <Button variant={onDemand ? 'default' : 'outline'} onClick={() => setOnDemand((value) => !value)}>{onDemand ? 'Hide location booking' : 'Choose any locations'}</Button>
+          </div>
+          {onDemand ? <div className="mt-5 max-w-xl">{!customer ? <AuthPanel /> : <OnDemandTaxiForm customer={customer} onBooked={(reference) => router.push(`/taxi/booking/${reference}`)} />}</div> : null}
+        </div>
+      </Container>
 
       <Container
         as="section"

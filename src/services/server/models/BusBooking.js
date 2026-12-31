@@ -209,6 +209,8 @@ const BusBooking = {
       `SELECT DISTINCT r.origin_city AS fromCity, r.destination_city AS toCity
        FROM bus_routes r
        JOIN bus_schedules s ON s.route_id = r.id AND s.schedule_status = 'scheduled' AND s.departure_at > ?
+       JOIN buses b ON b.id = s.bus_id AND b.status = 'active'
+       JOIN bus_operators o ON o.id = b.operator_id AND o.status = 'active'
        WHERE r.status = 'active' ORDER BY r.origin_city, r.destination_city`,
       [nepalNow()],
     );

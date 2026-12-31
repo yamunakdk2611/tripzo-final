@@ -30,6 +30,18 @@ export const adminService = {
   },
   save: (method: 'POST' | 'PUT', path: string, body: AdminRecord) =>
     guarded(() => (method === 'POST' ? api.post(path, body) : api.put(path, body))),
+  createDriver: async (body: AdminRecord): Promise<AdminRecord> =>
+    (await guarded(() => api.post<ApiData<AdminRecord>>('admin/drivers', body))).data,
+  driver: async (id: string | number): Promise<AdminRecord> =>
+    (await guarded(() => api.get<ApiData<AdminRecord>>(`admin/drivers/${encodeURIComponent(String(id))}`))).data,
+  reviewDriver: async (id: string | number, body: AdminRecord): Promise<AdminRecord> =>
+    (await guarded(() => api.put<ApiData<AdminRecord>>(`admin/drivers/${encodeURIComponent(String(id))}/review`, body))).data,
+  setDriverStatus: async (id: string | number, status: string): Promise<AdminRecord> =>
+    (await guarded(() => api.put<ApiData<AdminRecord>>(`admin/drivers/${encodeURIComponent(String(id))}/status`, { status }))).data,
+  assignDriverService: async (id: string | number, vehicleTypeId: number): Promise<AdminRecord> =>
+    (await guarded(() => api.put<ApiData<AdminRecord>>(`admin/drivers/${encodeURIComponent(String(id))}/service`, { vehicleTypeId }))).data,
+  reviewDriverDocument: async (id: string | number, body: AdminRecord): Promise<AdminRecord> =>
+    (await guarded(() => api.put<ApiData<AdminRecord>>(`admin/driver-documents/${encodeURIComponent(String(id))}`, body))).data,
   remove: (path: string) => guarded(() => api.delete(path)),
   setBannerActive: (id: string | number, isActive: boolean) =>
     guarded(() => api.put(endpoints.admin.bannerStatus(id), { isActive })),

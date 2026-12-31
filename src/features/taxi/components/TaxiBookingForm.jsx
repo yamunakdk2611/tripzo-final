@@ -22,6 +22,7 @@ const schema = z
     passengers: z.number().int().min(1),
     contactPhone: z.string().trim().regex(/^\+?[0-9 ()-]{7,20}$/, 'Enter a valid phone number'),
     pickupNote: z.string().trim().max(500, 'Use 500 characters or fewer'),
+    paymentMethod: z.enum(['cash', 'online']),
   })
   .refine((values) => values.pickupDate !== todayInNepal() || values.pickupTime > nowTimeInNepal(), {
     path: ['pickupTime'],
@@ -50,20 +51,22 @@ function RideForm({ route, options, customer, onBooked }) {
       passengers: 1,
       contactPhone: customer.phone || '',
       pickupNote: '',
+      paymentMethod: 'cash',
     },
   });
   const vehicleTypeId = useWatch({ control, name: 'vehicleTypeId' });
+  const paymentMethod = useWatch({ control, name: 'paymentMethod' });
   const vehicle = options.find((option) => option.vehicleTypeId === vehicleTypeId) || options[0];
 
   async function onSubmit({ pickupNote, ...values }) {
     setSubmitError('');
-    const payload = { routeId: route.id, ...values, ...(pickupNote ? { pickupNote } : {}), when: 'later', paymentMethod: 'cash' };
+    const payload = { routeId: route.id, ...values, ...(pickupNote ? { pickupNote } : {}), when: 'later' };
     const fingerprint = JSON.stringify(payload);
     const key = attempt.payload === fingerprint ? attempt.key : crypto.randomUUID();
     setAttempt({ payload: fingerprint, key });
     try {
       const booking = await taxiService.request(payload, key);
-      toast.success('Taxi booked. Pay the driver in cash.');
+      toast.success(payload.paymentMethod === 'online' ? 'Taxi request created. Continue to online payment.' : 'Taxi booked. Pay the driver in cash.');
       setBooked(true);
       onBooked(booking.bookingReference);
     } catch (error) {
@@ -117,12 +120,18 @@ function RideForm({ route, options, customer, onBooked }) {
       <Field label="Phone" error={errors.contactPhone?.message} hint="The driver will call this number.">
         <Input type="tel" autoComplete="tel" placeholder="+977 98…" invalid={!!errors.contactPhone} {...register('contactPhone')} />
       </Field>
+      <Field label="Payment method">
+        <Select {...register('paymentMethod')}>
+          <option value="cash">Cash to the driver</option>
+          <option value="online">Pay online with eSewa or Khalti</option>
+        </Select>
+      </Field>
       <Field label="Note for the driver (optional)" error={errors.pickupNote?.message}>
         <Input maxLength={500} placeholder="Terminal, landmark or flight number" invalid={!!errors.pickupNote} {...register('pickupNote')} />
       </Field>
 
       <p className="flex items-baseline justify-between gap-4 border-t border-line pt-4 text-sm text-ink/70">
-        Total, paid to the driver in cash
+        {paymentMethod === 'online' ? 'Total, paid online after the request' : 'Total, paid to the driver in cash'}
         <span className="text-2xl font-bold text-navy">{formatMoney(vehicle.total, vehicle.currency)}</span>
       </p>
       {submitError ? <Notice tone="danger">{submitError}</Notice> : null}

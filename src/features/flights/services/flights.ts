@@ -8,6 +8,7 @@ import type {
   FlightBooking,
   FlightCheckout,
   FlightOption,
+  FlightRoutePair,
 } from '@/types/api';
 
 export interface FlightSearchQuery {
@@ -28,6 +29,8 @@ export interface FlightLegSelection {
 export const flightsService = {
   airports: async (): Promise<Airport[]> =>
     (await api.get<ApiData<Airport[]>>(endpoints.airports)).data,
+  routes: async (date?: string): Promise<FlightRoutePair[]> =>
+    (await api.get<ApiData<FlightRoutePair[]>>(endpoints.flights.routes, { query: date ? { date } : {} })).data,
   search: async ({ from, to, date, cabinClass, departureTime, seatsNeeded }: FlightSearchQuery): Promise<FlightOption[]> =>
     (
       await api.get<ApiData<FlightOption[]>>(endpoints.flights.search, {

@@ -12,6 +12,15 @@ export interface Airport {
   country_code: string;
 }
 
+export interface FlightRoutePair {
+  fromCode: string;
+  fromCity: string;
+  fromCountry: string;
+  toCode: string;
+  toCity: string;
+  toCountry: string;
+}
+
 export type CabinClass = 'economy' | 'premium_economy' | 'business' | 'first';
 export type PassengerType = 'ADULT' | 'CHILD' | 'INFANT';
 

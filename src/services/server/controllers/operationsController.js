@@ -11,6 +11,8 @@ import {
   registerDriver,
   reviewDriver,
   reviewDriverDocument,
+  assignDriverVehicleType,
+  setAdminDriverStatus,
   setAvailability,
   updateDriverLocation,
   updateDriverProfile,
@@ -132,9 +134,27 @@ export const providerReport = send((req) => providers.providerReport(req.user.id
 
 export const adminDrivers = send(() => Driver.adminList());
 export const adminDriver = send((req) => adminDriverDetail(req.params.id));
+export const adminCreateDriver = send(async (req) => {
+  const { user } = await registerDriver(req.body);
+  const driver = await Driver.byUserId(user.id);
+  await audit(req, "create", "taxi_driver", driver?.id, `Driver account created for ${user.email}`);
+  return user;
+}, 201);
 export const adminReviewDriver = send(async (req) => {
   const result = await reviewDriver(req.admin.id, req.params.id, req.body);
   await audit(req, `driver_${req.body?.decision}`, "taxi_driver", result.id, `Driver ${result.fullName}: ${result.approvalStatus}`);
+  return result;
+});
+export const adminSetDriverStatus = send(async (req) => {
+  const id = recordId(req.params.id);
+  const result = await setAdminDriverStatus(id, req.body);
+  await audit(req, "driver_status", "taxi_driver", id, `Driver account set to ${result.status}`);
+  return result;
+});
+export const adminAssignDriverVehicleType = send(async (req) => {
+  const id = recordId(req.params.id);
+  const result = await assignDriverVehicleType(req.admin.id, id, req.body);
+  await audit(req, "driver_service_assignment", "taxi_driver", id, `Driver assigned to taxi vehicle type #${req.body?.vehicleTypeId}`);
   return result;
 });
 export const adminReviewDocument = send(async (req) => {

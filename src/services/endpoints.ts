@@ -12,6 +12,7 @@ export const endpoints = {
   },
   flights: {
     search: 'flights/search',
+    routes: 'flights/routes',
     checkout: 'flights/checkout',
     booking: 'bookings',
     bookingByReference: (reference: string) => `bookings/${encode(reference)}`,

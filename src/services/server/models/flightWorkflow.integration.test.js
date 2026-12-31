@@ -37,6 +37,17 @@ class FlightFixture {
 
   async execute(sql, values = []) {
     const q = sql.replace(/\s+/g, " ").trim();
+    if (q.startsWith("SELECT DISTINCT dep.iata_code AS fromCode")) {
+      const date = q.includes("CROSS JOIN (SELECT CAST(? AS DATE)") ? values[0] : null;
+      return [[...this.schedules.values()].flatMap((schedule) => {
+        if (schedule.scheduleStatus !== "scheduled" || (schedule.effectiveUntil && schedule.effectiveUntil < (date || "2026-12-31"))) return [];
+        if (date) {
+          const weekday = new Date(`${date}T00:00:00Z`).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" });
+          if (schedule.effectiveFrom > date || !schedule.operatingDays.includes(weekday)) return [];
+        }
+        return [{ fromCode: "KTM", fromCity: "Kathmandu", fromCountry: "NP", toCode: "PKR", toCity: "Pokhara", toCountry: "NP" }];
+      })];
+    }
     if (q.startsWith("SELECT (SELECT COUNT(*) FROM airlines")) {
       return [[{ airlineOk: 1, depOk: 1, arrOk: 1 }]];
     }
@@ -215,6 +226,29 @@ beforeEach(() => fixture.reset());
 
 const baseSchedule = (overrides = {}) => ({ airlineId: 1, departureAirportId: 11, arrivalAirportId: 22, flightNumber: "FX-601", departureAt: "2027-03-01T08:00", arrivalAt: "2027-03-01T08:50", operatingDays: ["Monday", "Wednesday"], effectiveUntil: "", seatCapacity: 3, ...overrides });
 const baseFare = (overrides = {}) => ({ flightId: 1001, amount: 5500, currency: "NPR", fareType: "Standard", cabinClass: "economy", fareSource: "Admin checked source", fareStatus: "unverified", ...overrides });
+
+test("flight route suggestions include admin schedules and honor recurring weekdays and schedule expiry", async () => {
+  const id = await Admin.saveFlight(baseSchedule({
+    departureAt: "2030-12-31T10:00",
+    arrivalAt: "2030-12-31T11:00",
+    operatingDays: ["Wednesday"],
+  }));
+  assert.deepEqual((await Flight.routes("2031-01-01")).map((route) => [route.fromCode, route.toCode]), [["KTM", "PKR"]]);
+  assert.deepEqual(await Flight.routes("2031-01-02"), []);
+  await AdminManagement.createFare(baseFare({
+    flightId: id,
+    fareStatus: "published",
+    verifyFare: true,
+    validFrom: "2031-01-01T00:00",
+    validUntil: "2031-01-09T00:00",
+  }));
+  assert.equal(fixture.schedules.get(id).scheduleStatus, "scheduled");
+  assert.equal([...fixture.fares.values()][0].status, "published");
+  assert.equal([...fixture.fares.values()][0].scheduleId, id);
+  assert.deepEqual((await Flight.routes()).map((route) => [route.fromCode, route.toCode]), [["KTM", "PKR"]]);
+  assert.deepEqual((await Flight.routes("2031-01-01")).map((route) => [route.fromCode, route.toCode]), [["KTM", "PKR"]]);
+  assert.deepEqual(await Flight.routes("2031-01-02"), []);
+});
 
 test("Admin creates recurring schedules and manages weekdays and both expiry modes", async () => {
   const id = await Admin.saveFlight(baseSchedule());

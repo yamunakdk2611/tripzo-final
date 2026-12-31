@@ -2,15 +2,20 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { ArrowLeftRight, Search } from 'lucide-react';
+import { useEffect } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 
+import { ErrorState } from '@/components/common/states';
 import { Field, Input, Select } from '@/components/common/form';
 import { Button } from '@/components/ui/button';
 import { MAX_SEATED } from '@/features/flights/lib/display';
 import { airportLabel } from '@/features/flights/hooks/useAirports';
 import { cn } from '@/lib/utils';
 import { todayInNepal } from '@/lib/format';
+import { useRequest } from '@/hooks/useRequest';
+import { flightsService } from '@/features/flights/services/flights';
+import { errorMessage } from '@/services/api';
 
 const NEPAL = 'NP';
 
@@ -71,16 +76,15 @@ function Segmented({ legend, name, value, options, onChange }) {
 }
 
 /** Airports offered for each end of the trip. Domestic = both in Nepal; international = the two in different countries. */
-function airportChoices(airports, scope, from) {
-  if (scope === 'domestic') {
-    const nepal = airports.filter((airport) => airport.country_code === NEPAL);
-    return { origins: nepal, destinations: nepal };
-  }
-  const origin = airports.find((airport) => airport.iata_code === from);
-  return {
-    origins: airports,
-    destinations: origin ? airports.filter((airport) => airport.country_code !== origin.country_code) : airports,
-  };
+function airportChoices(airports, routes, scope, from) {
+  const matching = routes.filter((route) => scope === 'domestic'
+    ? route.fromCountry === NEPAL && route.toCountry === NEPAL
+    : route.fromCountry !== route.toCountry);
+  const airportByCode = new Map(airports.map((airport) => [airport.iata_code, airport]));
+  const origins = [...new Set(matching.map((route) => route.fromCode))].map((code) => airportByCode.get(code)).filter(Boolean);
+  const destinationCodes = matching.filter((route) => !from || route.fromCode === from).map((route) => route.toCode);
+  const destinations = [...new Set(destinationCodes)].map((code) => airportByCode.get(code)).filter(Boolean);
+  return { origins, destinations };
 }
 
 export function FlightSearchForm({ airports, defaultValues, searching, onSearch }) {
@@ -92,9 +96,21 @@ export function FlightSearchForm({ airports, defaultValues, searching, onSearch 
     setValue,
     formState: { errors },
   } = useForm({ resolver: zodResolver(schema), defaultValues });
-  const [tripType, scope, from, date, departureMode] = useWatch({ control, name: ['tripType', 'scope', 'from', 'date', 'departureMode'] });
-  const { origins, destinations } = airportChoices(airports, scope, from);
+  const [tripType, scope, from, to, date, departureMode] = useWatch({ control, name: ['tripType', 'scope', 'from', 'to', 'date', 'departureMode'] });
+  const routeRequest = useRequest(() => flightsService.routes(date || undefined), [date]);
+  const routes = routeRequest.data || [];
+  const { origins, destinations } = airportChoices(airports, routes, scope, from);
   const hasInternational = airports.some((airport) => airport.country_code !== NEPAL);
+
+  useEffect(() => {
+    if (routeRequest.loading || routeRequest.error) return;
+    if (from && !origins.some((airport) => airport.iata_code === from)) {
+      setValue('from', '');
+      setValue('to', '');
+    } else if (to && from && !destinations.some((airport) => airport.iata_code === to)) {
+      setValue('to', '');
+    }
+  }, [destinations, from, origins, routeRequest.error, routeRequest.loading, setValue, to]);
 
   function swap() {
     const values = getValues();
@@ -155,6 +171,7 @@ export function FlightSearchForm({ airports, defaultValues, searching, onSearch 
         />
       </div>
 
+      {routeRequest.error ? <ErrorState className="mb-4" message={errorMessage(routeRequest.error)} onRetry={routeRequest.reload} /> : null}
       <div
         className={cn(
           'search-row grid-cols-2',
@@ -165,8 +182,12 @@ export function FlightSearchForm({ airports, defaultValues, searching, onSearch 
       >
         <div className="swap-pair relative col-span-full grid gap-px sm:grid-cols-2 xl:col-span-1">
           <Field label="From" error={errors.from?.message}>
-            <Select invalid={!!errors.from} {...register('from')}>
-              <option value="">Select airport</option>
+            <Select
+              invalid={!!errors.from}
+              disabled={routeRequest.loading || !origins.length}
+              {...register('from', { onChange: () => setValue('to', '') })}
+            >
+              <option value="">{routeRequest.loading ? 'Loading routes' : origins.length ? 'Select airport' : 'No routes for this date'}</option>
               {origins.map(option)}
             </Select>
           </Field>
@@ -183,8 +204,8 @@ export function FlightSearchForm({ airports, defaultValues, searching, onSearch 
           </Button>
 
           <Field label="To" error={errors.to?.message}>
-            <Select invalid={!!errors.to} {...register('to')}>
-              <option value="">Select airport</option>
+            <Select invalid={!!errors.to} disabled={!from || routeRequest.loading || !destinations.length} {...register('to')}>
+              <option value="">{routeRequest.loading ? 'Loading routes' : 'Select airport'}</option>
               {destinations.map(option)}
             </Select>
           </Field>

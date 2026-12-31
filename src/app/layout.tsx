@@ -3,6 +3,7 @@ import { Caveat, Manrope } from 'next/font/google';
 import { Toaster } from 'sonner';
 
 import './globals.css';
+import 'leaflet/dist/leaflet.css';
 
 const manrope = Manrope({
   subsets: ['latin'],

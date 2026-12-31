@@ -7,6 +7,7 @@ const TEST_SECRET = "tripzo-esewa-integration-test-secret";
 const originalFetch = globalThis.fetch;
 const originalProductCode = process.env.ESEWA_PRODUCT_CODE;
 const originalSecretKey = process.env.ESEWA_SECRET_KEY;
+const originalKhaltiSecret = process.env.KHALTI_SECRET_KEY;
 
 const state = {
   reference: "TZ-DEMO-0123456789ABCDEF0123",
@@ -42,6 +43,22 @@ const busState = {
 const resetBusState = () => Object.assign(busState, {
   status: "PENDING", bookingPaymentStatus: "PENDING", ledgerStatus: null,
   provider: null, transactionReference: null, held: true, seatChecks: 0,
+});
+
+const taxiState = {
+  reference: "TAX-0123456789ABCDEF01234567",
+  amount: 1200,
+  status: "REQUESTED",
+  bookingPaymentStatus: "PENDING",
+  provider: null,
+  transactionReference: null,
+  ledgerStatus: null,
+  settleCalls: 0,
+};
+
+const resetTaxiState = () => Object.assign(taxiState, {
+  status: "REQUESTED", bookingPaymentStatus: "PENDING", provider: null,
+  transactionReference: null, ledgerStatus: null, settleCalls: 0,
 });
 
 const Booking = {
@@ -99,6 +116,11 @@ const paymentDb = {
       ledgerStatus: busState.ledgerStatus, transactionReference: busState.transactionReference,
       ledgerAmount: busState.ledgerStatus ? busState.amount : null,
     }]];
+    if (q.startsWith("SELECT b.status, CASE WHEN b.payment_method = 'online' THEN b.fare ELSE 0 END AS due")) return [[{
+      status: taxiState.status, due: taxiState.amount, currency: "NPR", provider: taxiState.provider,
+      ledgerStatus: taxiState.ledgerStatus, transactionReference: taxiState.transactionReference,
+      ledgerAmount: taxiState.ledgerStatus ? taxiState.amount : null,
+    }]];
     return [[]];
   },
   async getConnection() {
@@ -106,24 +128,34 @@ const paymentDb = {
       async beginTransaction() {}, async commit() {}, async rollback() {}, release() {},
       async execute(sql, values = []) {
         const q = sql.replace(/\s+/g, " ").trim();
-        if (q.startsWith("SELECT b.id, b.booking_reference AS reference")) return [[{
+        if (q.startsWith("SELECT b.id, b.booking_reference AS reference") && q.includes("FROM taxi_bookings")) return [[{
+          id: 901, reference: taxiState.reference, userId: 79, status: taxiState.status, total: taxiState.amount,
+          due: taxiState.amount, currency: "NPR", paymentStatus: taxiState.bookingPaymentStatus, createdAt: new Date(),
+        }]];
+        if (q.startsWith("SELECT b.id, b.booking_reference AS reference") && q.includes("FROM bus_bookings")) return [[{
           id: 801, reference: busState.reference, userId: 78, status: busState.status, total: busState.amount,
           due: busState.amount, currency: "NPR", paymentStatus: busState.bookingPaymentStatus, createdAt: new Date(),
         }]];
-        if (q.startsWith("SELECT amount, provider, payment_status AS paymentStatus")) return [busState.ledgerStatus ? [{
-          amount: busState.amount, provider: busState.provider, paymentStatus: busState.ledgerStatus,
-          transactionReference: busState.transactionReference,
-        }] : []];
+        if (q.startsWith("SELECT amount, provider, payment_status AS paymentStatus")) {
+          const data = values[0] === "taxi" ? taxiState : busState;
+          return [data.ledgerStatus ? [{
+            amount: data.amount, provider: data.provider, paymentStatus: data.ledgerStatus,
+            transactionReference: data.transactionReference,
+          }] : []];
+        }
         if (q.startsWith("INSERT INTO service_payments")) {
           const [, , amount, currency, provider, status, transactionReference] = values;
-          busState.amount = Number(amount); busState.provider = provider; busState.ledgerStatus = status; busState.transactionReference = transactionReference;
+          const data = values[0] === "taxi" ? taxiState : busState;
+          data.amount = Number(amount); data.provider = provider; data.ledgerStatus = status; data.transactionReference = transactionReference;
           return [{ affectedRows: 1 }];
         }
         if (q.startsWith("UPDATE service_payments SET payment_status = 'SUCCESS'")) {
-          busState.ledgerStatus = "SUCCESS"; busState.transactionReference = values[0]; return [{ affectedRows: 1 }];
+          const data = values[1] === "taxi" ? taxiState : busState;
+          data.ledgerStatus = "SUCCESS"; data.transactionReference = values[0]; data.settleCalls += 1; return [{ affectedRows: 1 }];
         }
         if (q.startsWith("UPDATE service_payments SET payment_status = ?")) {
-          busState.ledgerStatus = values[0]; return [{ affectedRows: 1 }];
+          const data = values[1] === "taxi" ? taxiState : busState;
+          data.ledgerStatus = values[0]; return [{ affectedRows: 1 }];
         }
         if (q.startsWith("UPDATE bus_bookings SET payment_status = 'PENDING'")) {
           busState.bookingPaymentStatus = "PENDING"; return [{ affectedRows: 1 }];
@@ -134,6 +166,9 @@ const paymentDb = {
         if (q.startsWith("UPDATE bus_bookings SET status = IF(status = 'PENDING', 'CONFIRMED', status)")) {
           if (busState.status === "PENDING") busState.status = "CONFIRMED";
           busState.bookingPaymentStatus = "PAID"; return [{ affectedRows: 1 }];
+        }
+        if (q.startsWith("UPDATE taxi_bookings SET payment_status = 'PENDING'")) {
+          taxiState.bookingPaymentStatus = "PENDING"; return [{ affectedRows: 1 }];
         }
         throw new Error(`Unexpected payment fixture SQL: ${q}`);
       },
@@ -151,9 +186,19 @@ mock.module("../models/BusBooking.js", { defaultExport: BusBooking });
 mock.module("../models/HotelReservation.js", { defaultExport: {} });
 mock.module("../models/Notification.js", { defaultExport: { create: async () => {} } });
 mock.module("../models/PaymentTransaction.js", { defaultExport: { start: async () => {}, settle: async () => {} }, namedExports: { newTransactionReference: () => "TXN-0123456789ABCDEF" } });
-mock.module("../models/TaxiBooking.js", { defaultExport: {} });
+mock.module("../models/TaxiBooking.js", { defaultExport: {
+  async ownerId(reference) { return reference === taxiState.reference ? 79 : undefined; },
+  async getByReference(reference) {
+    return reference === taxiState.reference ? {
+      bookingReference: reference, status: taxiState.status, paymentStatus: taxiState.bookingPaymentStatus,
+      totalAmount: taxiState.amount, currency: "NPR",
+    } : null;
+  },
+} });
 mock.module("./refunds.js", { namedExports: { refundLatePayment: async () => {} } });
-mock.module("./taxiDispatch.js", { namedExports: { afterRidePaid: async () => {} } });
+mock.module("./taxiDispatch.js", { namedExports: {
+  afterRidePaid: async () => { taxiState.bookingPaymentStatus = "PAID"; },
+} });
 
 const [{ checkoutAdapter, startPayment, verifyPayment }, { readEsewaResponse }] = await Promise.all([
   import("./checkout.js?flight-esewa-integration"),
@@ -161,6 +206,7 @@ const [{ checkoutAdapter, startPayment, verifyPayment }, { readEsewaResponse }] 
 ]);
 const flightAdapter = checkoutAdapter("flight");
 const busAdapter = checkoutAdapter("bus");
+const taxiAdapter = checkoutAdapter("taxi");
 
 function signedResponse(overrides = {}, secret = TEST_SECRET) {
   const data = {
@@ -199,9 +245,11 @@ let gatewayCalls = [];
 beforeEach(() => {
   resetState();
   resetBusState();
+  resetTaxiState();
   gatewayCalls = [];
   process.env.ESEWA_PRODUCT_CODE = TEST_PRODUCT_CODE;
   process.env.ESEWA_SECRET_KEY = TEST_SECRET;
+  process.env.KHALTI_SECRET_KEY = "tripzo-khalti-integration-test-secret";
   globalThis.fetch = async (url) => {
     gatewayCalls.push(String(url));
     const parsed = new URL(String(url));
@@ -221,6 +269,8 @@ afterEach(() => {
   else process.env.ESEWA_PRODUCT_CODE = originalProductCode;
   if (originalSecretKey === undefined) delete process.env.ESEWA_SECRET_KEY;
   else process.env.ESEWA_SECRET_KEY = originalSecretKey;
+  if (originalKhaltiSecret === undefined) delete process.env.KHALTI_SECRET_KEY;
+  else process.env.KHALTI_SECRET_KEY = originalKhaltiSecret;
 });
 
 test("flight eSewa start signs the booking amount and verified success confirms it exactly once", async () => {
@@ -383,4 +433,52 @@ test("bus eSewa checkout verifies amount and confirms the booking once; failed a
   assert.equal(cancelled.outcome, "failed");
   assert.equal(busState.status, "PENDING");
   assert.equal(busState.ledgerStatus, "FAILED");
+});
+
+test("taxi eSewa checkout signs the fare, returns to the taxi booking and verifies payment before marking it paid", async () => {
+  const started = await startPayment(taxiAdapter, taxiState.reference, "esewa", "http://localhost:3000");
+  assert.equal(started.method, "form");
+  assert.equal(started.fields.amount, "1200");
+  assert.equal(started.fields.total_amount, "1200");
+  assert.equal(started.fields.success_url, `http://localhost:3000/taxi/booking/${taxiState.reference}`);
+  assert.equal(taxiState.bookingPaymentStatus, "PENDING");
+  assert.equal(taxiState.ledgerStatus, "PENDING");
+
+  const paid = await verifyPayment(taxiAdapter, taxiState.reference, { provider: "esewa" });
+  assert.equal(paid.outcome, "paid");
+  assert.equal(paid.booking.status, "REQUESTED");
+  assert.equal(paid.booking.paymentStatus, "PAID");
+  assert.equal(taxiState.ledgerStatus, "SUCCESS");
+
+  const callsAfterVerifiedPayment = gatewayCalls.length;
+  const duplicate = await verifyPayment(taxiAdapter, taxiState.reference, { provider: "esewa" });
+  assert.equal(duplicate.outcome, "paid");
+  assert.equal(gatewayCalls.length, callsAfterVerifiedPayment);
+  assert.equal(taxiState.settleCalls, 1);
+});
+
+test("taxi Khalti checkout returns to its booking and verifies the matching pidx and NPR amount", async () => {
+  globalThis.fetch = async (url) => {
+    const parsed = new URL(String(url));
+    if (parsed.pathname.endsWith("/epayment/initiate/")) {
+      return new Response(JSON.stringify({ pidx: "fixture-khalti-pidx", payment_url: "https://pay.khalti.com/fixture" }), {
+        status: 200, headers: { "content-type": "application/json" },
+      });
+    }
+    return new Response(JSON.stringify({
+      pidx: "fixture-khalti-pidx", total_amount: 120000, status: "Completed", transaction_id: "KHL-REF-1",
+    }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+
+  const started = await startPayment(taxiAdapter, taxiState.reference, "khalti", "http://localhost:3000");
+  assert.equal(started.method, "redirect");
+  assert.equal(started.url, "https://pay.khalti.com/fixture");
+  assert.equal(taxiState.provider, "khalti");
+  assert.equal(taxiState.transactionReference, "fixture-khalti-pidx");
+
+  const paid = await verifyPayment(taxiAdapter, taxiState.reference, { provider: "khalti", pidx: "fixture-khalti-pidx" });
+  assert.equal(paid.outcome, "paid");
+  assert.equal(paid.booking.paymentStatus, "PAID");
+  assert.equal(taxiState.ledgerStatus, "SUCCESS");
+  assert.equal(taxiState.settleCalls, 1);
 });

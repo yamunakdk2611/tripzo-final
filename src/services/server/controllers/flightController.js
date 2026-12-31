@@ -46,6 +46,19 @@ export async function searchFlights(req, res, next) {
   }
 }
 
+/** Airport pairs that have a bookable published fare, respecting recurrence and fare dates when a date is selected. */
+export async function flightRoutes(req, res, next) {
+  try {
+    const value = String(req.query.date || "").trim();
+    const date = value || null;
+    if (date && (!isIsoDate(date) || date < todayInNepal())) throw new HttpError(400, "Choose today or a later travel date.");
+    const routes = await Flight.routes(date);
+    res.json({ success: true, count: routes.length, data: routes });
+  } catch (error) {
+    next(error);
+  }
+}
+
 function legQuery(prefix, query) {
   const flightId = String(query[`${prefix}FlightId`] || "");
   const fareId = String(query[`${prefix}FareId`] || "");

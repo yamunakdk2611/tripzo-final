@@ -1,5 +1,6 @@
 import pool from "../db.js";
 import { hasCapacity, rankFlightTimes } from "./flightSearchRules.js";
+import { todayInNepal } from "../../../lib/format.js";
 
 /** Unpaid bookings hold their seats this long; after that the seats are offered again. */
 export const HOLD_MINUTES = 30;
@@ -235,6 +236,38 @@ async function faresFor(connection, scheduleIds, date, { fareId = null } = {}) {
 const departed = (flight) => Date.parse(flight.departsAt) <= Date.now();
 
 const Flight = {
+  /** Airport pairs with an active schedule. When a date is supplied, recurring weekdays and schedule expiry match search. */
+  async routes(date = null) {
+    if (date) {
+      const [rows] = await pool.execute(
+        `SELECT DISTINCT dep.iata_code AS fromCode, dep.city AS fromCity, dep.country_code AS fromCountry,
+                arr.iata_code AS toCode, arr.city AS toCity, arr.country_code AS toCountry
+         FROM flight_schedules fs
+         JOIN airlines al ON al.id = fs.airline_id AND al.is_active = TRUE
+         JOIN airports dep ON dep.id = fs.departure_airport_id AND dep.is_active = TRUE
+         JOIN airports arr ON arr.id = fs.arrival_airport_id AND arr.is_active = TRUE
+         CROSS JOIN (SELECT CAST(? AS DATE) AS travel_date) AS search
+         WHERE fs.schedule_status = 'scheduled' AND ${RUNS_ON_DATE}
+         ORDER BY fromCity, fromCode, toCity, toCode`,
+        [date],
+      );
+      return rows;
+    }
+
+    const [rows] = await pool.execute(
+      `SELECT DISTINCT dep.iata_code AS fromCode, dep.city AS fromCity, dep.country_code AS fromCountry,
+              arr.iata_code AS toCode, arr.city AS toCity, arr.country_code AS toCountry
+       FROM flight_schedules fs
+       JOIN airlines al ON al.id = fs.airline_id AND al.is_active = TRUE
+       JOIN airports dep ON dep.id = fs.departure_airport_id AND dep.is_active = TRUE
+       JOIN airports arr ON arr.id = fs.arrival_airport_id AND arr.is_active = TRUE
+       WHERE fs.schedule_status = 'scheduled' AND (fs.effective_until IS NULL OR fs.effective_until >= ?)
+       ORDER BY fromCity, fromCode, toCity, toCode`,
+      [todayInNepal()],
+    );
+    return rows;
+  },
+
   /**
    * Scheduled flights on a date with every fare shown for them. A flight without a bookable fare is still
    * listed (its schedule is real), but it can't be booked.

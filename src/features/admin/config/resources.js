@@ -754,6 +754,7 @@ export const ADMIN_NAV = [
     { href: '/admin/refunds', label: 'Refunds' },
     { href: '/admin/hotel-reservations', label: 'Hotel reservations' },
     { href: '/admin/taxi-bookings', label: 'Taxi bookings' },
+    { href: '/admin/taxi-operations', label: 'Taxi drivers & dispatch' },
     { href: '/admin/bus-bookings', label: 'Bus bookings' },
   ] },
   { group: 'Buses', items: [

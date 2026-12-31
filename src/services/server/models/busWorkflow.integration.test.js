@@ -19,6 +19,7 @@ class BusFixture {
     this.schedules.set(10, {
       id: 10, routeId: 20, departureAt: "2030-12-31 08:00", arrivalAt: "2030-12-31 14:00", fare: 1500,
       currency: "NPR", reservedSeats: JSON.stringify(["2A"]), scheduleStatus: "scheduled", fromCity: "Kathmandu", toCity: "Pokhara",
+      routeStatus: "active", busStatus: "active", operatorStatus: "active",
       boardingPoint: "Gongabu", droppingPoint: "Prithvi Chowk", distanceKm: 200, busNumber: "BA 1 KHA 1234", busType: "Deluxe",
       seatRows: 2, seatsLeft: 1, seatsRight: 1, backRowSeats: 0, amenities: "AC,Wi-Fi", vehicleCategory: "bus", operator: "Fixture Travels",
       operatorLogo: null, operatorPhone: "9800000000", luggagePolicy: "One bag", cancellationPolicy: "Call operator",
@@ -44,6 +45,11 @@ class BusFixture {
 
   async execute(sql, values = [], inTransaction = false) {
     const q = sql.replace(/\s+/g, " ").trim();
+    if (q.startsWith("SELECT DISTINCT r.origin_city AS fromCity")) {
+      return [[...this.schedules.values()]
+        .filter((row) => row.scheduleStatus === "scheduled" && row.routeStatus === "active" && row.busStatus === "active" && row.operatorStatus === "active")
+        .map((row) => ({ fromCity: row.fromCity, toCity: row.toCity }))];
+    }
     if (q.startsWith("SELECT s.id, s.route_id AS routeId")) {
       let rows = [...this.schedules.values()];
       if (q.includes("WHERE LOWER(r.origin_city)")) {
@@ -126,6 +132,12 @@ const passenger = (seat, name = "Test Rider") => ({ seat, fullName: name, age: 3
 const createInput = (seats, changes = {}) => ({
   scheduleId: 10, contactName: "Test Customer", contactEmail: "customer@example.com", contactPhone: "9800000000",
   passengers: seats.map((seat, index) => passenger(seat, `Rider ${index + 1}`)), boardingPoint: "Gongabu", droppingPoint: "Prithvi Chowk", ...changes,
+});
+
+test("bus and jeep route suggestions include only active admin routes with active scheduled vehicles", async () => {
+  assert.deepEqual(await BusBooking.cities(), [{ fromCity: "Kathmandu", toCity: "Pokhara" }]);
+  fixture.schedules.get(10).busStatus = "inactive";
+  assert.deepEqual(await BusBooking.cities(), []);
 });
 
 test("bus search uses dated database schedules and reports configured, reserved, and occupied seats", async () => {
