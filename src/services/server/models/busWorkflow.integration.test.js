@@ -46,21 +46,51 @@ class BusFixture {
       && !["FAILED", "CANCELLED"].includes(this.payments.get(booking.id));
   }
 
+  runsOnDate(schedule, date) {
+    let days = schedule.operatingDays;
+    if (typeof days === "string") {
+      try { days = JSON.parse(days); } catch { days = []; }
+    }
+    if (date < schedule.departureAt.slice(0, 10) || (schedule.effectiveUntil && date > schedule.effectiveUntil)) return false;
+    const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
+    return !days?.length || days.includes(["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][weekday]);
+  }
+
   async execute(sql, values = [], inTransaction = false) {
     const q = sql.replace(/\s+/g, " ").trim();
     if (q.startsWith("SELECT DISTINCT r.origin_city AS fromCity")) {
       return [[...this.routes]
         .map(({ fromCity, toCity }) => ({ fromCity, toCity }))];
     }
+    if (q.startsWith("SELECT id FROM bus_routes WHERE id = ?")) return [Number(values[0]) === 20 ? [{ id: 20 }] : []];
+    if (q.startsWith("SELECT id FROM buses WHERE id = ?")) return [Number(values[0]) === 30 ? [{ id: 30 }] : []];
+    if (q.startsWith("INSERT INTO bus_schedules")) {
+      const columns = q.match(/INSERT INTO bus_schedules \(([^)]+)\)/)[1].split(",").map((column) => column.trim());
+      const saved = Object.fromEntries(columns.map((column, index) => [column, values[index]]));
+      const id = Math.max(...this.schedules.keys()) + 1;
+      this.schedules.set(id, {
+        ...this.schedules.get(10),
+        id,
+        routeId: Number(saved.route_id),
+        departureAt: saved.departure_at,
+        arrivalAt: saved.arrival_at,
+        durationMinutes: 360,
+        fare: Number(saved.fare),
+        currency: saved.currency,
+        reservedSeats: saved.reserved_seats,
+        operatingDays: saved.operating_days,
+        effectiveUntil: saved.effective_until,
+        scheduleStatus: saved.schedule_status,
+      });
+      return [{ insertId: id, affectedRows: 1 }];
+    }
     if (q.startsWith("SELECT DISTINCT d.travelDate")) {
       const dates = values.slice(0, 30);
       const [from, to, , category] = values.slice(30);
       const matching = dates.filter((date) => [...this.schedules.values()].some((row) => {
-        const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
-        const dayName = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][weekday];
         return row.fromCity.toLowerCase() === String(from).toLowerCase() && row.toCity.toLowerCase() === String(to).toLowerCase()
           && (!category || row.vehicleCategory === category)
-          && (row.operatingDays ? date >= row.departureAt.slice(0, 10) && (!row.effectiveUntil || date <= row.effectiveUntil) && row.operatingDays.includes(dayName) : row.departureAt.startsWith(date));
+          && this.runsOnDate(row, date);
       }));
       return [matching.map((travelDate) => ({ travelDate }))];
     }
@@ -68,10 +98,8 @@ class BusFixture {
       let rows = [...this.schedules.values()];
       if (q.includes("WHERE LOWER(r.origin_city)")) {
         const [from, to, date] = values;
-        const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
-        const dayName = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][weekday];
         rows = rows.filter((row) => row.fromCity.toLowerCase() === String(from).toLowerCase() && row.toCity.toLowerCase() === String(to).toLowerCase()
-          && (row.operatingDays ? date >= row.departureAt.slice(0, 10) && (!row.effectiveUntil || date <= row.effectiveUntil) && row.operatingDays.includes(dayName) : row.departureAt.startsWith(date)));
+          && this.runsOnDate(row, date));
       } else if (q.includes("WHERE s.id = ?")) {
         rows = rows.filter((row) => row.id === Number(values[0]));
         if (q.includes("s.departure_at > ?")) this.lockQueries.push(q);
@@ -143,6 +171,7 @@ const fixture = new BusFixture();
 mock.module("../db.js", { defaultExport: fixture });
 mock.module("./Settings.js", { defaultExport: { servicePricing: async () => ({ discountPercent: 0, taxPercent: 0, serviceFee: 0 }) } });
 const { default: BusBooking } = await import("./BusBooking.js?bus-workflow-fixture");
+const { default: Catalog } = await import("./Catalog.js?bus-workflow-fixture");
 beforeEach(() => fixture.reset());
 
 const passenger = (seat, name = "Test Rider") => ({ seat, fullName: name, age: 30, gender: null });
@@ -185,6 +214,51 @@ test("recurring buses search by selected weekday and offer the next available da
   const suggestions = await BusBooking.suggestions({ from: "Kathmandu", to: "Pokhara", date: "2030-12-31" });
   assert.equal(suggestions[0].date, "2031-01-01");
   assert.equal(suggestions[0].departures[0].departureAt, "2031-01-01 08:00");
+});
+
+test("admin blank weekdays default to daily and one saved schedule books separate future-date seats", async () => {
+  const scheduleId = await Catalog.save("bus-schedules", {
+    routeId: 20,
+    busId: 30,
+    departureAt: "2031-01-01 08:00",
+    arrivalAt: "2031-01-01 14:00",
+    operatingDays: [],
+    effectiveUntil: "2031-01-03",
+    fare: 1500,
+    currency: "NPR",
+    reservedSeats: "2A",
+    scheduleStatus: "scheduled",
+  });
+  const schedule = fixture.schedules.get(scheduleId);
+  assert.deepEqual(JSON.parse(schedule.operatingDays), ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]);
+
+  const daily = (date) => BusBooking.search({ from: "Kathmandu", to: "Pokhara", date }).then((trips) => trips.find((trip) => trip.id === scheduleId));
+  assert.equal((await daily("2030-12-31")), undefined);
+  assert.equal((await daily("2031-01-01")).departureAt, "2031-01-01 08:00");
+  assert.equal((await daily("2031-01-02")).departureAt, "2031-01-02 08:00");
+  assert.equal(await daily("2031-01-04"), undefined);
+  assert.ok((await BusBooking.search({ from: "Kathmandu", to: "Pokhara", date: "2035-01-01" })).some((trip) => trip.id === 10));
+  assert.equal((await BusBooking.schedule(scheduleId, "2031-01-02")).departureAt, "2031-01-02 08:00");
+
+  const first = await BusBooking.create(createInput(["1A"], { scheduleId, travelDate: "2031-01-02" }), {
+    customerId: 99, idempotencyKey: "61234567-89ab-4cde-8fab-0123456789ab",
+  });
+  assert.equal(first.travelDate, "2031-01-02");
+  assert.equal(first.trip.departureAt, "2031-01-02 08:00");
+  await assert.rejects(
+    BusBooking.create(createInput(["1A"], { scheduleId, travelDate: "2031-01-02" }), {
+      customerId: 100, idempotencyKey: "71234567-89ab-4cde-8fab-0123456789ab",
+    }),
+    { status: 409, message: /taken/i },
+  );
+
+  const second = await BusBooking.create(createInput(["1A"], { scheduleId, travelDate: "2031-01-03" }), {
+    customerId: 100, idempotencyKey: "81234567-89ab-4cde-8fab-0123456789ab",
+  });
+  assert.equal(second.travelDate, "2031-01-03");
+  assert.equal(second.trip.departureAt, "2031-01-03 08:00");
+  assert.equal((await daily("2031-01-02")).availableSeats, 2);
+  assert.equal((await daily("2031-01-03")).availableSeats, 2);
 });
 
 test("recurring bus bookings and seat holds are separate for each travel date", async () => {

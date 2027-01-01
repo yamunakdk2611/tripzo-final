@@ -30,10 +30,10 @@ const parseDays = (value) => {
 };
 
 const occurrenceSql = `(
-  (s.operating_days IS NULL AND DATE(s.departure_at) = ?)
-  OR (s.operating_days IS NOT NULL AND DATE(s.departure_at) <= ?
-      AND (s.effective_until IS NULL OR s.effective_until >= ?)
-      AND JSON_CONTAINS(s.operating_days, JSON_QUOTE(DAYNAME(?))))
+  DATE(s.departure_at) <= ?
+  AND (s.effective_until IS NULL OR s.effective_until >= ?)
+  AND (s.operating_days IS NULL OR JSON_LENGTH(s.operating_days) = 0
+       OR JSON_CONTAINS(s.operating_days, JSON_QUOTE(DAYNAME(?))))
 )`;
 
 function dateAtTime(date, template) {
@@ -48,8 +48,8 @@ function arrivalForDate(departureAt, durationMinutes) {
 
 function runsOnDate(row, date) {
   const days = parseDays(row.operatingDays);
-  if (!days.length) return String(row.departureAt).slice(0, 10) === date;
   if (date < String(row.departureAt).slice(0, 10) || (row.effectiveUntil && date > String(row.effectiveUntil).slice(0, 10))) return false;
+  if (!days.length) return true;
   const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
   return days.includes(["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][weekday]);
 }
@@ -113,8 +113,8 @@ function mapSchedule(row, taken = [], stops = [], travelDate = null) {
   const reserved = parseReserved(row.reservedSeats).filter((seat) => seats.includes(seat));
   const unavailable = new Set([...reserved, ...taken]);
   const durationMinutes = Number(row.durationMinutes);
-  const departureAt = travelDate && parseDays(row.operatingDays).length ? dateAtTime(travelDate, row.departureAt) : row.departureAt;
-  const arrivalAt = travelDate && parseDays(row.operatingDays).length ? arrivalForDate(departureAt, durationMinutes) : row.arrivalAt;
+  const departureAt = travelDate ? dateAtTime(travelDate, row.departureAt) : row.departureAt;
+  const arrivalAt = travelDate ? arrivalForDate(departureAt, durationMinutes) : row.arrivalAt;
   return {
     id: Number(row.id),
     operator: row.operator,
@@ -268,11 +268,11 @@ const BusBooking = {
       `${SCHEDULE_SELECT}
        WHERE LOWER(r.origin_city) = LOWER(?) AND LOWER(r.destination_city) = LOWER(?)
          AND ${occurrenceSql}
-         AND (CASE WHEN s.operating_days IS NULL THEN s.departure_at ELSE TIMESTAMP(?, TIME(s.departure_at)) END) > ?
+         AND TIMESTAMP(?, TIME(s.departure_at)) > ?
          AND s.schedule_status = 'scheduled' AND r.status = 'active' AND b.status = 'active' AND o.status = 'active'
          AND (? = '' OR b.vehicle_category = ?)
        ORDER BY TIME(s.departure_at), s.id`,
-      [origin, destination, date, date, date, date, date, nepalNow(), vehicle, vehicle],
+      [origin, destination, date, date, date, date, nepalNow(), vehicle, vehicle],
     );
     const [taken, stops] = await Promise.all([
       takenSeats(pool, rows.map((row) => Number(row.id)), date),
@@ -297,12 +297,10 @@ const BusBooking = {
     const [rows] = await pool.execute(
       `SELECT DISTINCT d.travelDate
        FROM (${dateRows}) d
-       JOIN bus_schedules s ON (
-         (s.operating_days IS NULL AND DATE(s.departure_at) = d.travelDate)
-         OR (s.operating_days IS NOT NULL AND DATE(s.departure_at) <= d.travelDate
-             AND (s.effective_until IS NULL OR s.effective_until >= d.travelDate)
-             AND JSON_CONTAINS(s.operating_days, JSON_QUOTE(DAYNAME(d.travelDate))))
-       )
+       JOIN bus_schedules s ON DATE(s.departure_at) <= d.travelDate
+         AND (s.effective_until IS NULL OR s.effective_until >= d.travelDate)
+         AND (s.operating_days IS NULL OR JSON_LENGTH(s.operating_days) = 0
+              OR JSON_CONTAINS(s.operating_days, JSON_QUOTE(DAYNAME(d.travelDate))))
        JOIN bus_routes r ON r.id = s.route_id AND r.status = 'active'
        JOIN buses b ON b.id = s.bus_id AND b.status = 'active'
        JOIN bus_operators o ON o.id = b.operator_id AND o.status = 'active'
@@ -505,7 +503,7 @@ const BusBooking = {
     );
     const schedule = scheduleRows[0];
     if (!schedule || !runsOnDate(schedule, booking.travelDate)) throw new HttpError(409, "This bus is no longer scheduled for your travel date.");
-    const departureAt = parseDays(schedule.operatingDays).length ? dateAtTime(booking.travelDate, schedule.departureAt) : schedule.departureAt;
+    const departureAt = dateAtTime(booking.travelDate, schedule.departureAt);
     if (departureAt <= nepalNow().slice(0, 16)) throw new HttpError(409, "This bus has already departed.");
     const [mine] = await connection.execute("SELECT seat_number AS seat FROM bus_booking_passengers WHERE booking_id = ?", [bookingId]);
     const others = new Set([

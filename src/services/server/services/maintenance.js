@@ -27,7 +27,13 @@ async function completeFinishedTrips() {
            + INTERVAL TIMESTAMPDIFF(MINUTE, s.departure_at, s.arrival_at) MINUTE < ?`,
     [now],
   );
-  await pool.execute("UPDATE bus_schedules SET schedule_status = 'completed' WHERE schedule_status = 'scheduled' AND operating_days IS NULL AND arrival_at < ?", [now]);
+  await pool.execute(
+    `UPDATE bus_schedules SET schedule_status = 'completed'
+     WHERE schedule_status = 'scheduled' AND effective_until IS NOT NULL AND effective_until < ?
+       AND TIMESTAMP(effective_until, TIME(departure_at))
+           + INTERVAL TIMESTAMPDIFF(MINUTE, departure_at, arrival_at) MINUTE < ?`,
+    [today, now],
+  );
 }
 
 export function runMaintenance({ force = false } = {}) {

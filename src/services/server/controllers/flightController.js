@@ -4,6 +4,18 @@ import HttpError from "../utils/HttpError.js";
 import { isIsoDate, todayInNepal } from "../../../lib/format.js";
 
 const MAX_SEATED = 9;
+const RETRYABLE_DATABASE_READ_ERRORS = new Set(["ECONNREFUSED", "ECONNRESET", "ETIMEDOUT", "PROTOCOL_CONNECTION_LOST"]);
+
+export async function retryFlightRead(read) {
+  try {
+    return await read();
+  } catch (error) {
+    const code = typeof error === "object" && error !== null && "code" in error ? String(error.code) : "";
+    if (!RETRYABLE_DATABASE_READ_ERRORS.has(code)) throw error;
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    return read();
+  }
+}
 
 function seatsNeeded(value) {
   if (value === undefined || value === "") return 1;
@@ -39,7 +51,7 @@ function cabin(value) {
 /** Every flight scheduled on the route and date, each with the fares Tripzo has for it (bookable or not). */
 export async function searchFlights(req, res, next) {
   try {
-    const flights = await Flight.search({ ...routeQuery(req.query), cabinClass: cabin(req.query.cabinClass) });
+    const flights = await retryFlightRead(() => Flight.search({ ...routeQuery(req.query), cabinClass: cabin(req.query.cabinClass) }));
     res.json({ success: true, count: flights.length, data: flights });
   } catch (error) {
     next(error);
@@ -52,7 +64,7 @@ export async function flightRoutes(req, res, next) {
     const value = String(req.query.date || "").trim();
     const date = value || null;
     if (date && (!isIsoDate(date) || date < todayInNepal())) throw new HttpError(400, "Choose today or a later travel date.");
-    const routes = await Flight.routes(date);
+    const routes = await retryFlightRead(() => Flight.routes(date));
     res.json({ success: true, count: routes.length, data: routes });
   } catch (error) {
     next(error);
@@ -76,12 +88,12 @@ export async function flightCheckout(req, res, next) {
     const returnQuery = req.query.retFlightId ? legQuery("ret", req.query) : null;
     if (req.query.retFlightId && !returnQuery) throw new HttpError(400, "The return flight details are invalid.");
 
-    const [outbound, inbound, addons, pricing] = await Promise.all([
+    const [outbound, inbound, addons, pricing] = await retryFlightRead(() => Promise.all([
       Flight.offer({ ...outboundQuery, seatsNeeded: count }),
       returnQuery ? Flight.offer({ ...returnQuery, seatsNeeded: count }) : null,
       Flight.addons(),
       Settings.servicePricing("flight"),
-    ]);
+    ]));
     if (!outbound) throw new HttpError(404, "This flight or its fare is no longer available for the chosen date.");
     if (returnQuery && !inbound) throw new HttpError(404, "The return flight or its fare is no longer available.");
     for (const leg of [outbound, inbound].filter(Boolean)) {

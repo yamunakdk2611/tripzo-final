@@ -39,9 +39,10 @@ test("Any Time keeps every flight and sorts by departure time", () => {
   assert.ok(results.every((item) => item.departureTimeDifferenceMinutes === null));
 });
 
-test("configured seat allocations must fit the seated party; no allocation remains unbounded", () => {
+test("a configured seat allocation must fit the seated party; unknown capacity is not bookable", () => {
   assert.equal(hasCapacity(1, 2), false);
   assert.equal(hasCapacity(2, 2), true);
   assert.equal(hasCapacity(0, 1), false);
-  assert.equal(hasCapacity(null, 9), true);
+  assert.equal(hasCapacity(null, 1), false);
+  assert.equal(hasCapacity(undefined, 1), false);
 });

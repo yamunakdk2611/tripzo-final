@@ -4,9 +4,9 @@ export function minuteOfDay(value) {
   return match ? Number(match[1]) * 60 + Number(match[2]) : null;
 }
 
-/** A missing allocation has no Tripzo limit; a configured allocation must fit the whole seated party. */
+/** An unknown allocation is not bookable; a configured allocation must fit the whole seated party. */
 export function hasCapacity(seatsAvailable, seatsNeeded = 1) {
-  return seatsAvailable === null || seatsAvailable === undefined || Number(seatsAvailable) >= seatsNeeded;
+  return seatsAvailable !== null && seatsAvailable !== undefined && Number(seatsAvailable) >= seatsNeeded;
 }
 
 /**

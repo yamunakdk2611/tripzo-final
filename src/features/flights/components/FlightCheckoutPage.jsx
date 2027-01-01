@@ -69,7 +69,7 @@ function TripSummary({ checkout, party }) {
   );
 }
 
-export default function FlightCheckoutPage({ outbound, inbound, party }) {
+export default function FlightCheckoutPage({ outbound, inbound, party, search }) {
   const router = useRouter();
   const { customer, loading: customerLoading, refresh } = useCustomer();
   const seatsNeeded = party.adults + party.children;
@@ -86,11 +86,14 @@ export default function FlightCheckoutPage({ outbound, inbound, party }) {
   const legs = checkout ? [checkout.outbound, checkout.inbound].filter(Boolean) : [];
   const international = legs.some((leg) => leg.scope === 'international');
   const lastDate = legs.at(-1)?.travelDate;
+  const fromCode = checkout?.outbound.fromCode ?? search.from;
+  const toCode = checkout?.outbound.toCode ?? search.to;
   const searchAgain = `/flights?${new URLSearchParams({
     trip: inbound ? 'round_trip' : 'one_way',
-    from: checkout?.outbound.fromCode ?? '',
-    to: checkout?.outbound.toCode ?? '',
+    from: fromCode,
+    to: toCode,
     date: outbound.date,
+    ...(search.departureTime ? { time: search.departureTime } : {}),
     ...(inbound ? { return: inbound.date } : {}),
     adults: String(party.adults),
     children: String(party.children),
@@ -142,6 +145,11 @@ export default function FlightCheckoutPage({ outbound, inbound, party }) {
         <ArrowLeft className="size-4" aria-hidden="true" /> Back to search
       </Link>
       <h1 className="mt-4 text-2xl font-bold tracking-tight text-navy sm:text-3xl">Book your flight</h1>
+      {fromCode && toCode ? (
+        <p className="mt-1 text-sm font-semibold text-ink/65">
+          {fromCode} → {toCode} · {formatDate(checkout?.outbound.travelDate ?? outbound.date)}
+        </p>
+      ) : null}
       <BookingSteps steps={FLIGHT_STEPS} current={STAGE_INDEX[stage]} className="mt-5 max-w-2xl" />
 
       {checkoutRequest.loading ? <LoadingState rows={3} className="mt-6" label="Checking the flight and fare" /> : null}

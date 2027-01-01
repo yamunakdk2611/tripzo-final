@@ -23,11 +23,16 @@ export default async function Page({ searchParams }: PageProps<'/flights/checkou
     children: count(one(query.children), 0, MAX_SEATED - 1),
     infants: count(one(query.infants), 0, MAX_SEATED),
   };
+  const search = {
+    from: one(query.from).toUpperCase(),
+    to: one(query.to).toUpperCase(),
+    departureTime: one(query.time),
+  };
 
   const legs = [outbound, inbound].filter((leg) => leg !== null);
   if (legs.some((leg) => !leg.flightId || !leg.fareId || !isIsoDate(leg.date))) notFound();
   if (party.adults === null || party.children === null || party.infants === null) notFound();
   if (party.adults + party.children > MAX_SEATED || party.infants > party.adults) notFound();
 
-  return <FlightCheckoutPage outbound={outbound} inbound={inbound} party={party} />;
+  return <FlightCheckoutPage outbound={outbound} inbound={inbound} party={party} search={search} />;
 }

@@ -149,11 +149,13 @@ const Admin = {
 
     const seatColumns = String(input.seatColumns || "").trim().toUpperCase() || null;
     if (seatColumns && !/^[A-K]{1,4}(-[A-K]{1,4}){0,2}$/.test(seatColumns)) throw new HttpError(400, "Seat layout must look like AB-CD (letters, a dash for each aisle).");
+    const seatCapacity = optionalInt(input.seatCapacity, 1, 900, "Seat capacity");
+    if (scheduleStatus === "scheduled" && seatCapacity === null) throw new HttpError(400, "Seat capacity is required for an active flight schedule.");
     const details = [
       String(input.aircraft || "").trim().slice(0, 80) || null,
       optionalInt(input.baggageKg, 0, 100, "Checked baggage"),
       optionalInt(input.cabinBaggageKg, 0, 30, "Cabin baggage"),
-      optionalInt(input.seatCapacity, 1, 900, "Seat capacity"),
+      seatCapacity,
       optionalInt(input.seatRows, 1, 99, "Seat rows"),
       seatColumns,
     ];

@@ -88,7 +88,8 @@ const RUNS_ON_DATE = `
   fs.schedule_status = 'scheduled'
   AND COALESCE(fs.effective_from, DATE(fs.departure_at)) <= search.travel_date
   AND (fs.effective_until IS NULL OR fs.effective_until >= search.travel_date)
-  AND (fs.operating_days IS NULL OR JSON_CONTAINS(fs.operating_days, JSON_QUOTE(DAYNAME(search.travel_date))))`;
+  AND (fs.operating_days IS NULL OR JSON_LENGTH(fs.operating_days) = 0
+       OR JSON_CONTAINS(fs.operating_days, JSON_QUOTE(DAYNAME(search.travel_date))))`;
 
 /** Fares shown in search: published (bookable) and unverified (an estimate only), valid at departure. */
 const FARE_SHOWN = `

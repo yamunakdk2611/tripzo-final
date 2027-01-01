@@ -187,8 +187,8 @@ export async function deactivateProviderBus(userId, idValue) {
   const [[{ upcoming }]] = await pool.execute(
     `SELECT COUNT(*) AS upcoming FROM bus_schedules
      WHERE bus_id = ? AND schedule_status = 'scheduled'
-       AND (departure_at > ? OR (operating_days IS NOT NULL AND (effective_until IS NULL OR effective_until >= DATE(?))))`,
-    [id, nepalDateTime(), nepalDateTime()],
+      AND (departure_at > ? OR (DATE(departure_at) <= DATE(?) AND (effective_until IS NULL OR effective_until >= DATE(?))))`,
+    [id, nepalDateTime(), nepalDateTime(), nepalDateTime()],
   );
   if (Number(upcoming)) throw new HttpError(409, "Cancel or move this bus’s upcoming departures first.");
   await Catalog.deactivate("buses", id, busScope(provider.id));

@@ -43,7 +43,7 @@ class FlightFixture {
         if (schedule.scheduleStatus !== "scheduled" || (schedule.effectiveUntil && schedule.effectiveUntil < (date || "2026-12-31"))) return [];
         if (date) {
           const weekday = new Date(`${date}T00:00:00Z`).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" });
-          if (schedule.effectiveFrom > date || !schedule.operatingDays.includes(weekday)) return [];
+          if (schedule.effectiveFrom > date || (schedule.operatingDays?.length && !schedule.operatingDays.includes(weekday))) return [];
         }
         return [{ fromCode: "KTM", fromCity: "Kathmandu", fromCountry: "NP", toCode: "PKR", toCity: "Pokhara", toCountry: "NP" }];
       })];
@@ -172,7 +172,7 @@ class FlightFixture {
     if (q.includes("FROM flight_schedules fs") && q.includes("WHERE dep.iata_code = ?")) {
       const [date, from, to] = values;
       const weekday = new Date(`${date}T00:00:00Z`).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" });
-      const rows = [...this.schedules.values()].filter((s) => s.scheduleStatus === "scheduled" && s.effectiveFrom <= date && (!s.effectiveUntil || s.effectiveUntil >= date) && s.operatingDays.includes(weekday) && s.departureAirportId === 11 && s.arrivalAirportId === 22 && from === "KTM" && to === "PKR").map((s) => this.scheduleRow(s, date));
+      const rows = [...this.schedules.values()].filter((s) => s.scheduleStatus === "scheduled" && s.effectiveFrom <= date && (!s.effectiveUntil || s.effectiveUntil >= date) && (!s.operatingDays?.length || s.operatingDays.includes(weekday)) && s.departureAirportId === 11 && s.arrivalAirportId === 22 && from === "KTM" && to === "PKR").map((s) => this.scheduleRow(s, date));
       return [rows];
     }
     if (q.includes("FROM flight_schedules fs") && q.includes("WHERE fs.id = ?")) {
@@ -180,7 +180,7 @@ class FlightFixture {
       const s = this.schedules.get(Number(id));
       if (!s || s.scheduleStatus !== "scheduled" || s.effectiveFrom > date || (s.effectiveUntil && s.effectiveUntil < date)) return [[]];
       const weekday = new Date(`${date}T00:00:00Z`).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" });
-      return [[...(s.operatingDays.includes(weekday) ? [this.scheduleRow(s, date)] : [])]];
+      return [[...(!s.operatingDays?.length || s.operatingDays.includes(weekday) ? [this.scheduleRow(s, date)] : [])]];
     }
     throw new Error(`Unexpected fixture SQL: ${q.slice(0, 110)}`);
   }
@@ -216,6 +216,7 @@ const [{ default: Admin }, { default: AdminManagement }, { default: Flight }] = 
   import("./AdminManagement.js?flight-workflow-fixture"),
   import("./Flight.js?flight-workflow-fixture"),
 ]);
+const { retryFlightRead } = await import("../controllers/flightController.js?flight-workflow-fixture");
 const { default: Booking } = await import("./Booking.js?flight-workflow-fixture");
 mock.module("./User.js", { defaultExport: { findById: async () => ({ id: 9002, role: "customer", accountStatus: "active" }) } });
 const [{ default: requireAdmin }, { createAdminToken }] = await Promise.all([
@@ -226,6 +227,31 @@ beforeEach(() => fixture.reset());
 
 const baseSchedule = (overrides = {}) => ({ airlineId: 1, departureAirportId: 11, arrivalAirportId: 22, flightNumber: "FX-601", departureAt: "2027-03-01T08:00", arrivalAt: "2027-03-01T08:50", operatingDays: ["Monday", "Wednesday"], effectiveUntil: "", seatCapacity: 3, ...overrides });
 const baseFare = (overrides = {}) => ({ flightId: 1001, amount: 5500, currency: "NPR", fareType: "Standard", cabinClass: "economy", fareSource: "Admin checked source", fareStatus: "unverified", ...overrides });
+
+test("flight read endpoints retry one transient database connection error only", async () => {
+  let attempts = 0;
+  const result = await retryFlightRead(async () => {
+    attempts += 1;
+    if (attempts === 1) throw Object.assign(new Error("temporary connection timeout"), { code: "ETIMEDOUT" });
+    return "available";
+  });
+  assert.equal(result, "available");
+  assert.equal(attempts, 2);
+
+  attempts = 0;
+  await assert.rejects(retryFlightRead(async () => {
+    attempts += 1;
+    throw Object.assign(new Error("schema error"), { code: "ER_BAD_FIELD_ERROR" });
+  }), { code: "ER_BAD_FIELD_ERROR" });
+  assert.equal(attempts, 1);
+
+  attempts = 0;
+  await assert.rejects(retryFlightRead(async () => {
+    attempts += 1;
+    throw Object.assign(new Error("persistent timeout"), { code: "ETIMEDOUT" });
+  }), { code: "ETIMEDOUT" });
+  assert.equal(attempts, 2);
+});
 
 test("flight route suggestions include admin schedules and honor recurring weekdays and schedule expiry", async () => {
   const id = await Admin.saveFlight(baseSchedule({
@@ -260,6 +286,33 @@ test("Admin creates recurring schedules and manages weekdays and both expiry mod
   assert.equal(fixture.schedules.get(id).effectiveUntil, "2027-04-30");
 });
 
+test("active schedules require a seat allocation and legacy schedules without capacity cannot be booked", async () => {
+  await assert.rejects(Admin.saveFlight(baseSchedule({ seatCapacity: null })), {
+    status: 400,
+    message: /Seat capacity is required/i,
+  });
+
+  const id = await Admin.saveFlight(baseSchedule());
+  const fare = await AdminManagement.createFare(baseFare({ flightId: id, fareStatus: "published", verifyFare: true }));
+  fixture.schedules.get(id).seatCapacity = null;
+
+  assert.deepEqual(await Flight.search({ from: "KTM", to: "PKR", date: "2027-03-01" }), []);
+  assert.equal(await Flight.offer({ flightId: id, fareId: fare.id, date: "2027-03-01" }), null);
+  await assert.rejects(Booking.create({
+    tripType: "one_way",
+    cabinClass: "economy",
+    outbound: { flightId: id, fareId: fare.id, date: "2027-03-01", from: "KTM", to: "PKR" },
+    inbound: null,
+    passengers: [{ type: "ADULT", firstName: "Test", lastName: "Passenger", seat: null, addonIds: [] }],
+    contact: { email: "test@example.com", phone: "9800000000" },
+    addonIds: [],
+    idempotencyKey: "unknown-capacity",
+    requestHash: "unknown-capacity-v1",
+    userId: 9001,
+  }), { status: 409, message: /no longer available/i });
+  assert.equal(fixture.bookings.size, 0);
+});
+
 test("an empty operating-day selection defaults to one daily schedule from its start date", async () => {
   const id = await Admin.saveFlight(baseSchedule({
     departureAt: "2030-12-31T10:00",
@@ -282,6 +335,54 @@ test("an empty operating-day selection defaults to one daily schedule from its s
     assert.equal(results[0].dep, "10:00");
     assert.equal(results[0].arr, "11:10");
   }
+});
+
+test("empty stored operating days run daily, and recurring search, checkout, and booking use the selected date", async () => {
+  const id = await Admin.saveFlight(baseSchedule({
+    flightNumber: "U4-2611",
+    departureAt: "2031-01-01T10:00",
+    arrivalAt: "2031-01-01T11:10",
+    operatingDays: [],
+    effectiveUntil: "2031-06-30",
+    seatCapacity: 2,
+  }));
+  const schedule = fixture.schedules.get(id);
+  schedule.operatingDays = [];
+  const fare = await AdminManagement.createFare(baseFare({ flightId: id, fareStatus: "published", verifyFare: true }));
+
+  for (const date of ["2031-01-01", "2031-06-30"]) {
+    for (const departureTime of ["09:00", "10:00", "11:00"]) {
+      const [result] = await Flight.search({ from: "KTM", to: "PKR", date, departureTime });
+      assert.ok(result, `flight should be suggested for ${date} at ${departureTime}`);
+      assert.equal(result.flightNumber, "U4-2611");
+      assert.equal(result.airline, "Fixture Air");
+      assert.equal(result.dep, "10:00");
+      assert.equal(result.arr, "11:10");
+      assert.equal(result.seatsAvailable, 2);
+      assert.equal(result.lowestFare.price, 5500);
+      assert.equal(result.departureTimeDifferenceMinutes, 600 - Number(departureTime.slice(0, 2)) * 60);
+    }
+
+    const offer = await Flight.offer({ flightId: id, fareId: fare.id, date });
+    assert.equal(offer.travelDate, date);
+    assert.equal(offer.dep, "10:00");
+  }
+
+  const request = {
+    tripType: "one_way", cabinClass: "economy",
+    outbound: { flightId: id, fareId: fare.id, date: "2031-06-30", from: "KTM", to: "PKR" }, inbound: null,
+    passengers: [{ type: "ADULT", firstName: "Date", lastName: "Selected", seat: null, addonIds: [] }],
+    contact: { email: "test@example.com", phone: "9800000000" }, addonIds: [],
+    idempotencyKey: "recurring-date-booking", requestHash: "recurring-date-booking-v1", userId: 9001,
+  };
+  await Booking.create(request);
+  assert.equal([...fixture.bookings.values()][0].date, "2031-06-30");
+  assert.equal((await Flight.search({ from: "KTM", to: "PKR", date: "2031-06-30" }))[0].seatsAvailable, 1);
+  assert.equal((await Flight.search({ from: "KTM", to: "PKR", date: "2031-06-29" }))[0].seatsAvailable, 2);
+
+  assert.equal(fixture.schedules.size, 1);
+  assert.equal((await Flight.search({ from: "KTM", to: "PKR", date: "2030-12-31" })).length, 0);
+  assert.equal((await Flight.search({ from: "KTM", to: "PKR", date: "2031-07-01" })).length, 0);
 });
 
 test("selected weekdays can begin after the start date and run only on selected weekdays", async () => {

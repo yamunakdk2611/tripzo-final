@@ -172,7 +172,7 @@ const ENTITIES = {
       busId: ref("bus_id", "buses", "bus", { required: true }),
       departureAt: { column: "departure_at", kind: "datetime", required: true },
       arrivalAt: { column: "arrival_at", kind: "datetime", required: true },
-      operatingDays: { column: "operating_days", kind: "days" },
+      operatingDays: { column: "operating_days", kind: "days", fallback: JSON.stringify(WEEKDAYS) },
       effectiveUntil: { column: "effective_until", kind: "date" },
       fare: money("fare", { required: true }),
       currency,
@@ -285,7 +285,7 @@ async function parseField(key, spec, raw) {
       if (!Array.isArray(raw)) throw new HttpError(400, `Choose valid ${humanName(key)}.`);
       const days = [...new Set(raw.map(String))];
       if (days.some((day) => !WEEKDAYS.includes(day))) throw new HttpError(400, `Choose valid ${humanName(key)}.`);
-      return days.length ? JSON.stringify(days) : null;
+      return JSON.stringify(days.length ? days : WEEKDAYS);
     }
     case "seats": {
       const seats = [...new Set(String(raw).toUpperCase().split(/[\s,]+/).filter(Boolean))];

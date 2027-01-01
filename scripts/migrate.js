@@ -655,6 +655,36 @@ async function migrate() {
   await addIndex("bus_bookings", "idx_bus_bookings_occurrence", "KEY idx_bus_bookings_occurrence (schedule_id, travel_date, status)");
   await pool.execute("INSERT IGNORE INTO schema_migrations (version) VALUES (?)", ["013_bus_recurring_schedules"]);
 
+  const [legacyBusRecurrenceMigration] = await pool.execute(
+    "SELECT version FROM schema_migrations WHERE version = ?",
+    ["014_restore_legacy_daily_bus_schedules"],
+  );
+  if (!legacyBusRecurrenceMigration.length) {
+    const [restoredSchedules] = await pool.execute(
+      `UPDATE bus_schedules s
+       SET s.schedule_status = 'scheduled'
+       WHERE s.schedule_status = 'completed'
+         AND s.operating_days IS NULL
+         AND s.effective_until IS NULL
+         AND s.departure_at < NOW()
+         AND s.arrival_at < NOW()
+         AND s.created_at < s.departure_at
+         AND NOT EXISTS (
+           SELECT 1 FROM admin_audit_logs a
+           WHERE a.entity_type = 'bus-schedules'
+             AND a.entity_id = CAST(s.id AS CHAR)
+             AND a.action = 'update'
+         )`,
+    );
+    await pool.execute(
+      "INSERT INTO schema_migrations (version) VALUES (?)",
+      ["014_restore_legacy_daily_bus_schedules"],
+    );
+    if (restoredSchedules.affectedRows) {
+      console.log(`Restored ${restoredSchedules.affectedRows} legacy daily Bus/Jeep schedule(s).`);
+    }
+  }
+
   // A destinations table created before source_url existed needs the column before the starter INSERT runs.
   if (await tableExists("destinations")) await addColumn("destinations", "source_url", "VARCHAR(1000) NULL AFTER summary");
   await runSqlFile(DESTINATIONS);
