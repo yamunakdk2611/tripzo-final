@@ -635,6 +635,11 @@ export interface BusSchedule extends BusTrip {
   points: { boarding: string[]; dropping: string[] };
 }
 
+export interface BusScheduleSuggestion {
+  date: string;
+  departures: BusTrip[];
+}
+
 export interface BusSearchQuery {
   from: string;
   to: string;
@@ -652,6 +657,7 @@ export interface BusPassenger {
 
 export interface BusBookingRequest {
   scheduleId: number;
+  travelDate: string;
   contactName: string;
   contactEmail: string;
   contactPhone: string;
@@ -662,6 +668,7 @@ export interface BusBookingRequest {
 
 export interface BusBooking {
   bookingReference: string;
+  travelDate: string;
   boardingPoint: string | null;
   droppingPoint: string | null;
   contactName: string;

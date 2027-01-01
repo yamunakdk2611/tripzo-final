@@ -25,7 +25,8 @@ async function ownReference(req) {
 
 export const cities = send(() => BusBooking.cities());
 export const search = send((req) => BusBooking.search(req.query));
-export const schedule = send((req) => BusBooking.schedule(req.params.id));
+export const suggestions = send((req) => BusBooking.suggestions(req.query));
+export const schedule = send((req) => BusBooking.schedule(req.params.id, req.query.date || null));
 export const createBooking = send(
   (req) => BusBooking.create(req.body, { customerId: req.customer.id, idempotencyKey: req.get("Idempotency-Key") }),
   201,

@@ -1,5 +1,5 @@
 import { formatDate } from '@/lib/format';
-import { options } from '@/features/admin/utils/fields';
+import { DAYS, options } from '@/features/admin/utils/fields';
 
 const active = (row) => row.active === 1 || row.active === true;
 
@@ -198,8 +198,10 @@ const busStopFields = [
 const busScheduleFields = [
   { name: 'routeId', label: 'Route', type: 'select', lookup: 'routes', numeric: true, required: true, filter: isActive, optionLabel: routeLabel },
   { name: 'busId', label: 'Vehicle', type: 'select', lookup: 'buses', numeric: true, required: true, filter: isActive, optionLabel: (row) => `${row.operator} · ${row.busNumber} (${row.totalSeats} seats)` },
-  { name: 'departureAt', label: 'Departure (Nepal time)', type: 'datetime-local', required: true },
+  { name: 'departureAt', label: 'First departure (Nepal time)', type: 'datetime-local', required: true, hint: 'Set the first date and the daily departure time.' },
   { name: 'arrivalAt', label: 'Arrival (Nepal time)', type: 'datetime-local', required: true },
+  { name: 'operatingDays', label: 'Repeats on', type: 'days', hint: 'New services default to every day. Select days to run only on those weekdays. Leave empty when editing a one-time departure.' },
+  { name: 'effectiveUntil', label: 'Run until (optional)', type: 'date', clearable: true, hint: 'Leave empty to keep the recurring service available indefinitely.' },
   { name: 'fare', label: 'Fare per seat', type: 'number', required: true, min: 0, step: '1' },
   { name: 'currency', label: 'Currency', type: 'text', maxLength: 3, placeholder: 'NPR' },
   { name: 'reservedSeats', label: 'Seats held back', type: 'text', wide: true, placeholder: '1A, 1B', hint: 'Seats the operator keeps off sale. Travellers see them as reserved.' },
@@ -577,10 +579,10 @@ export const RESOURCES = {
     entity: 'bus-schedules',
     noun: 'departure',
     title: 'Bus departures',
-    description: 'Dated departures travellers can book. Enter times as published by the operator, in Nepal time.',
+    description: 'Recurring bus and jeep services. New departures run daily by default; choose weekdays or an end date when needed.',
     fields: busScheduleFields,
     lookups: { routes: catalog('bus-routes'), buses: catalog('buses') },
-    defaults: { currency: 'NPR' },
+    defaults: { currency: 'NPR', operatingDays: DAYS },
     statusKey: 'scheduleStatus',
     statusOptions: options('scheduled', 'cancelled', 'completed'),
     removeWhen: (row) => row.scheduleStatus === 'scheduled',
@@ -594,6 +596,7 @@ export const RESOURCES = {
       { key: 'route', label: 'Route' },
       { key: 'bus', label: 'Vehicle' },
       { key: 'departureAt', label: 'Departs', type: 'datetime' },
+      { key: 'operatingDays', label: 'Repeats', render: (row) => row.operatingDays?.length === 7 ? 'Daily' : (row.operatingDays || []).join(', ') || 'One time' },
       { key: 'fare', label: 'Fare', type: 'money' },
       { key: 'seatsSold', label: 'Sold' },
       { key: 'scheduleStatus', label: 'Status', type: 'badge' },

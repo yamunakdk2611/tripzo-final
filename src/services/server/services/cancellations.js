@@ -105,7 +105,8 @@ async function loadBooking(connection, service, where, value, { lock }) {
   const ops = await Settings.operations(connection);
   const [[row]] = await connection.execute(
     `SELECT bk.id, bk.booking_reference AS reference, bk.user_id AS userId, bk.status, bk.total_amount AS total, bk.currency,
-            bk.payment_status AS paymentStatus, DATE_FORMAT(s.departure_at, '%Y-%m-%d %H:%i:%s') AS startsAt,
+            bk.payment_status AS paymentStatus,
+            DATE_FORMAT(TIMESTAMP(bk.travel_date, TIME(s.departure_at)), '%Y-%m-%d %H:%i:%s') AS startsAt,
             o.name AS operatorName, o.provider_id AS providerId
      FROM bus_bookings bk JOIN bus_schedules s ON s.id = bk.schedule_id JOIN buses b ON b.id = s.bus_id
      JOIN bus_operators o ON o.id = b.operator_id WHERE bk.id = ?`,

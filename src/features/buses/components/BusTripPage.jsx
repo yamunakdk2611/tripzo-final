@@ -68,10 +68,10 @@ function TripSummary({ trip, seats, boarding, dropping, pricing }) {
   );
 }
 
-export default function BusTripPage({ scheduleId, passengers: wanted }) {
+export default function BusTripPage({ scheduleId, passengers: wanted, date }) {
   const router = useRouter();
   const { customer, loading: customerLoading, refresh } = useCustomer();
-  const schedule = useRequest(() => busesService.schedule(scheduleId), [scheduleId]);
+  const schedule = useRequest(() => busesService.schedule(scheduleId, date || undefined), [scheduleId, date]);
   const pricingRequest = useRequest(() => busesService.pricing(), []);
   const pricing = pricingRequest.data || DEFAULT_PRICING.bus;
 
@@ -109,6 +109,7 @@ export default function BusTripPage({ scheduleId, passengers: wanted }) {
       const created = await busesService.book(
         {
           scheduleId: trip.id,
+          travelDate: trip.departureAt.slice(0, 10),
           contactName: details.contactName,
           contactEmail: details.contactEmail,
           contactPhone: details.contactPhone,

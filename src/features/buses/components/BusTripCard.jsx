@@ -123,7 +123,7 @@ export function BusTripCard({ trip, passengers }) {
         <p className={cn('text-sm font-bold', lowSeats ? 'text-navy' : 'text-leaf-strong')}>
           {pluralize(trip.availableSeats, 'seat')} left of {trip.totalSeats}
         </p>
-        <Link href={`/buses/trip/${trip.id}?passengers=${passengers}`} className={buttonVariants({ variant: 'accent' })}>
+        <Link href={`/buses/trip/${trip.id}?passengers=${passengers}&date=${trip.departureAt.slice(0, 10)}`} className={buttonVariants({ variant: 'accent' })}>
           Select seats <ArrowRight aria-hidden="true" />
         </Link>
       </div>

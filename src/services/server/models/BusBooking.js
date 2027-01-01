@@ -21,6 +21,38 @@ const holdsSeats = (alias) =>
       AND hold_payment.booking_id = ${alias}.id AND hold_payment.payment_status IN ('FAILED','CANCELLED'))))`;
 
 const nepalNow = () => `${todayInNepal()} ${nowTimeInNepal()}:00`;
+const parseDays = (value) => {
+  if (Array.isArray(value)) return value;
+  if (typeof value === "string") {
+    try { const days = JSON.parse(value); return Array.isArray(days) ? days : []; } catch { return []; }
+  }
+  return [];
+};
+
+const occurrenceSql = `(
+  (s.operating_days IS NULL AND DATE(s.departure_at) = ?)
+  OR (s.operating_days IS NOT NULL AND DATE(s.departure_at) <= ?
+      AND (s.effective_until IS NULL OR s.effective_until >= ?)
+      AND JSON_CONTAINS(s.operating_days, JSON_QUOTE(DAYNAME(?))))
+)`;
+
+function dateAtTime(date, template) {
+  return `${date} ${String(template).slice(11, 16)}`;
+}
+
+function arrivalForDate(departureAt, durationMinutes) {
+  const instant = new Date(`${departureAt.replace(" ", "T")}:00Z`);
+  instant.setUTCMinutes(instant.getUTCMinutes() + Number(durationMinutes));
+  return `${instant.toISOString().slice(0, 10)} ${instant.toISOString().slice(11, 16)}`;
+}
+
+function runsOnDate(row, date) {
+  const days = parseDays(row.operatingDays);
+  if (!days.length) return String(row.departureAt).slice(0, 10) === date;
+  if (date < String(row.departureAt).slice(0, 10) || (row.effectiveUntil && date > String(row.effectiveUntil).slice(0, 10))) return false;
+  const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
+  return days.includes(["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][weekday]);
+}
 
 /** Rows of seat labels: "3A" is row 3, first seat from the left. The optional back row spans the bus. */
 export function seatLayout({ seatRows, seatsLeft, seatsRight, backRowSeats }) {
@@ -56,7 +88,9 @@ function parseReserved(value) {
 const SCHEDULE_SELECT = `
   SELECT s.id, s.route_id AS routeId, DATE_FORMAT(s.departure_at, '%Y-%m-%d %H:%i') AS departureAt, DATE_FORMAT(s.arrival_at, '%Y-%m-%d %H:%i') AS arrivalAt,
          TIMESTAMPDIFF(MINUTE, s.departure_at, s.arrival_at) AS durationMinutes, s.fare, s.currency, s.reserved_seats AS reservedSeats,
-         s.schedule_status AS scheduleStatus, r.origin_city AS fromCity, r.destination_city AS toCity,
+         s.schedule_status AS scheduleStatus, s.operating_days AS operatingDays,
+         DATE_FORMAT(s.effective_until, '%Y-%m-%d') AS effectiveUntil,
+         r.origin_city AS fromCity, r.destination_city AS toCity,
          r.boarding_point AS boardingPoint, r.dropping_point AS droppingPoint, r.distance_km AS distanceKm,
          b.bus_number AS busNumber, b.bus_type AS busType, b.seat_rows AS seatRows, b.seats_left AS seatsLeft,
          b.seats_right AS seatsRight, b.back_row_seats AS backRowSeats, b.amenities, b.vehicle_category AS vehicleCategory,
@@ -67,7 +101,7 @@ const SCHEDULE_SELECT = `
   JOIN buses b ON b.id = s.bus_id
   JOIN bus_operators o ON o.id = b.operator_id`;
 
-function mapSchedule(row, taken = [], stops = []) {
+function mapSchedule(row, taken = [], stops = [], travelDate = null) {
   const layoutInput = {
     seatRows: Number(row.seatRows),
     seatsLeft: Number(row.seatsLeft),
@@ -78,6 +112,9 @@ function mapSchedule(row, taken = [], stops = []) {
   const seats = layoutSeats(layout);
   const reserved = parseReserved(row.reservedSeats).filter((seat) => seats.includes(seat));
   const unavailable = new Set([...reserved, ...taken]);
+  const durationMinutes = Number(row.durationMinutes);
+  const departureAt = travelDate && parseDays(row.operatingDays).length ? dateAtTime(travelDate, row.departureAt) : row.departureAt;
+  const arrivalAt = travelDate && parseDays(row.operatingDays).length ? arrivalForDate(departureAt, durationMinutes) : row.arrivalAt;
   return {
     id: Number(row.id),
     operator: row.operator,
@@ -95,9 +132,9 @@ function mapSchedule(row, taken = [], stops = []) {
     droppingPoint: row.droppingPoint,
     stops,
     distanceKm: row.distanceKm === null ? null : Number(row.distanceKm),
-    departureAt: row.departureAt,
-    arrivalAt: row.arrivalAt,
-    durationMinutes: Number(row.durationMinutes),
+    departureAt,
+    arrivalAt,
+    durationMinutes,
     fare: Number(row.fare),
     currency: row.currency,
     scheduleStatus: row.scheduleStatus,
@@ -123,13 +160,13 @@ function tripSummary(schedule) {
  * reads the transaction's REPEATABLE READ snapshot, which can predate a booking that committed while
  * this one waited for the schedule lock. TiDB does not support LOCK IN SHARE MODE, so this uses FOR UPDATE.
  */
-async function takenSeats(connection, scheduleIds, excludeBookingId = 0, { locking = false } = {}) {
+async function takenSeats(connection, scheduleIds, travelDate, excludeBookingId = 0, { locking = false } = {}) {
   if (!scheduleIds.length) return new Map();
   const [rows] = await connection.query(
     `SELECT b.schedule_id AS scheduleId, p.seat_number AS seat
      FROM bus_booking_passengers p JOIN bus_bookings b ON b.id = p.booking_id
-     WHERE b.schedule_id IN (?) AND b.id <> ? AND ${holdsSeats("b")}${locking ? " FOR UPDATE" : ""}`,
-    [scheduleIds, excludeBookingId],
+     WHERE b.schedule_id IN (?) AND b.travel_date = ? AND b.id <> ? AND ${holdsSeats("b")}${locking ? " FOR UPDATE" : ""}`,
+    [scheduleIds, travelDate, excludeBookingId],
   );
   const bySchedule = new Map();
   for (const row of rows) {
@@ -208,11 +245,7 @@ const BusBooking = {
     const [rows] = await pool.execute(
       `SELECT DISTINCT r.origin_city AS fromCity, r.destination_city AS toCity
        FROM bus_routes r
-       JOIN bus_schedules s ON s.route_id = r.id AND s.schedule_status = 'scheduled' AND s.departure_at > ?
-       JOIN buses b ON b.id = s.bus_id AND b.status = 'active'
-       JOIN bus_operators o ON o.id = b.operator_id AND o.status = 'active'
-       WHERE r.status = 'active' ORDER BY r.origin_city, r.destination_city`,
-      [nepalNow()],
+       ORDER BY r.origin_city, r.destination_city`
     );
     return rows;
   },
@@ -234,22 +267,62 @@ const BusBooking = {
     const [rows] = await pool.execute(
       `${SCHEDULE_SELECT}
        WHERE LOWER(r.origin_city) = LOWER(?) AND LOWER(r.destination_city) = LOWER(?)
-         AND DATE(s.departure_at) = ? AND s.departure_at > ?
+         AND ${occurrenceSql}
+         AND (CASE WHEN s.operating_days IS NULL THEN s.departure_at ELSE TIMESTAMP(?, TIME(s.departure_at)) END) > ?
          AND s.schedule_status = 'scheduled' AND r.status = 'active' AND b.status = 'active' AND o.status = 'active'
          AND (? = '' OR b.vehicle_category = ?)
-       ORDER BY s.departure_at`,
-      [origin, destination, date, nepalNow(), vehicle, vehicle],
+       ORDER BY TIME(s.departure_at), s.id`,
+      [origin, destination, date, date, date, date, date, nepalNow(), vehicle, vehicle],
     );
     const [taken, stops] = await Promise.all([
-      takenSeats(pool, rows.map((row) => Number(row.id))),
+      takenSeats(pool, rows.map((row) => Number(row.id)), date),
       routeStops(pool, [...new Set(rows.map((row) => Number(row.routeId)))]),
     ]);
     return rows
-      .map((row) => tripSummary(mapSchedule(row, taken.get(Number(row.id)) || [], stops.get(Number(row.routeId)) || [])))
+      .map((row) => tripSummary(mapSchedule(row, taken.get(Number(row.id)) || [], stops.get(Number(row.routeId)) || [], date)))
       .filter((trip) => trip.availableSeats >= seatsWanted);
   },
 
-  async schedule(id) {
+  async suggestions(query) {
+    if (!isIsoDate(query.date) || query.date < todayInNepal()) return [];
+    const suggestions = [];
+    const dates = [];
+    const base = new Date(`${query.date}T00:00:00Z`);
+    for (let offset = 1; offset <= 30; offset += 1) {
+      const date = new Date(base);
+      date.setUTCDate(date.getUTCDate() + offset);
+      dates.push(date.toISOString().slice(0, 10));
+    }
+    const dateRows = dates.map(() => "SELECT CAST(? AS DATE) AS travelDate").join(" UNION ALL ");
+    const [rows] = await pool.execute(
+      `SELECT DISTINCT d.travelDate
+       FROM (${dateRows}) d
+       JOIN bus_schedules s ON (
+         (s.operating_days IS NULL AND DATE(s.departure_at) = d.travelDate)
+         OR (s.operating_days IS NOT NULL AND DATE(s.departure_at) <= d.travelDate
+             AND (s.effective_until IS NULL OR s.effective_until >= d.travelDate)
+             AND JSON_CONTAINS(s.operating_days, JSON_QUOTE(DAYNAME(d.travelDate))))
+       )
+       JOIN bus_routes r ON r.id = s.route_id AND r.status = 'active'
+       JOIN buses b ON b.id = s.bus_id AND b.status = 'active'
+       JOIN bus_operators o ON o.id = b.operator_id AND o.status = 'active'
+       WHERE LOWER(r.origin_city) = LOWER(?) AND LOWER(r.destination_city) = LOWER(?)
+         AND s.schedule_status = 'scheduled'
+         AND TIMESTAMP(d.travelDate, TIME(s.departure_at)) > ?
+         AND (? = '' OR b.vehicle_category = ?)
+       ORDER BY d.travelDate`,
+      [...dates, String(query.from || "").trim(), String(query.to || "").trim(), nepalNow(), String(query.category || ""), String(query.category || "")],
+    );
+    for (const row of rows) {
+      if (suggestions.length >= 5) break;
+      const date = String(row.travelDate).slice(0, 10);
+      const departures = await this.search({ ...query, date });
+      if (departures.length) suggestions.push({ date, departures: departures.slice(0, 3) });
+    }
+    return suggestions;
+  },
+
+  async schedule(id, requestedDate = null) {
     const scheduleId = Number(id);
     if (!Number.isSafeInteger(scheduleId) || scheduleId < 1) throw new HttpError(400, "Invalid bus schedule.");
     const [rows] = await pool.execute(
@@ -257,8 +330,10 @@ const BusBooking = {
       [scheduleId],
     );
     if (!rows.length) throw new HttpError(404, "This bus is no longer available.");
-    const [taken, stops] = await Promise.all([takenSeats(pool, [scheduleId]), routeStops(pool, [Number(rows[0].routeId)])]);
-    const schedule = mapSchedule(rows[0], taken.get(scheduleId) || [], stops.get(Number(rows[0].routeId)) || []);
+    const date = requestedDate || String(rows[0].departureAt).slice(0, 10);
+    if (!isIsoDate(date) || date < todayInNepal() || !runsOnDate(rows[0], date)) throw new HttpError(404, "This bus is not scheduled on that date.");
+    const [taken, stops] = await Promise.all([takenSeats(pool, [scheduleId], date), routeStops(pool, [Number(rows[0].routeId)])]);
+    const schedule = mapSchedule(rows[0], taken.get(scheduleId) || [], stops.get(Number(rows[0].routeId)) || [], date);
     return { ...schedule, points: boardingOptions(schedule) };
   },
 
@@ -273,10 +348,12 @@ const BusBooking = {
     if (contactEmail.length > 254 || !EMAIL.test(contactEmail)) throw new HttpError(400, "Enter a valid contact email.");
     if (!PHONE.test(contactPhone)) throw new HttpError(400, "Enter a valid contact phone number.");
     const passengers = validatePassengers(input.passengers);
+    const requestedDate = input.travelDate ? String(input.travelDate) : null;
+    if (requestedDate && (!isIsoDate(requestedDate) || requestedDate < todayInNepal())) throw new HttpError(400, "Choose today or a later travel date.");
     const requestedBoarding = String(input.boardingPoint || "").trim();
     const requestedDropping = String(input.droppingPoint || "").trim();
     const requestHash = createHash("sha256")
-      .update(JSON.stringify({ scheduleId, contactName, contactEmail, contactPhone, passengers, requestedBoarding, requestedDropping }))
+      .update(JSON.stringify({ scheduleId, travelDate: requestedDate, contactName, contactEmail, contactPhone, passengers, requestedBoarding, requestedDropping }))
       .digest("hex");
 
     const connection = await pool.getConnection();
@@ -295,15 +372,19 @@ const BusBooking = {
       // Locking the schedule row serialises bookings for the same bus so two people can't take one seat.
       const [scheduleRows] = await connection.execute(
         `${SCHEDULE_SELECT}
-         WHERE s.id = ? AND s.schedule_status = 'scheduled' AND s.departure_at > ?
+         WHERE s.id = ? AND s.schedule_status = 'scheduled'
            AND r.status = 'active' AND b.status = 'active' AND o.status = 'active'
          LIMIT 1 FOR UPDATE`,
-        [scheduleId, nepalNow()],
+        [scheduleId],
       );
       if (!scheduleRows.length) throw new HttpError(409, "This bus is no longer open for booking.");
-      const taken = (await takenSeats(connection, [scheduleId], 0, { locking: true })).get(scheduleId) || [];
+      const template = scheduleRows[0];
+      const travelDate = requestedDate || String(template.departureAt).slice(0, 10);
+      if (!runsOnDate(template, travelDate)) throw new HttpError(409, "This bus is not scheduled on that date.");
+      const taken = (await takenSeats(connection, [scheduleId], travelDate, 0, { locking: true })).get(scheduleId) || [];
       const stops = (await routeStops(connection, [Number(scheduleRows[0].routeId)])).get(Number(scheduleRows[0].routeId)) || [];
-      const schedule = mapSchedule(scheduleRows[0], taken, stops);
+      const schedule = mapSchedule(template, taken, stops, travelDate);
+      if (schedule.departureAt <= nepalNow().slice(0, 16)) throw new HttpError(409, "This bus has already departed.");
       const points = boardingOptions(schedule);
       const boardingPoint = pickPoint(requestedBoarding, points.boarding, "boarding");
       const droppingPoint = pickPoint(requestedDropping, points.dropping, "dropping");
@@ -319,12 +400,12 @@ const BusBooking = {
       const reference = `BUS-${randomBytes(12).toString("hex").toUpperCase()}`;
       const [insert] = await connection.execute(
         `INSERT INTO bus_bookings (
-           booking_reference, schedule_id, user_id, contact_name, contact_email, contact_phone, seat_count, base_amount,
+           booking_reference, schedule_id, travel_date, user_id, contact_name, contact_email, contact_phone, seat_count, base_amount,
            discount_amount, tax_amount, service_fee, total_amount, currency, idempotency_key, request_hash,
            boarding_point, dropping_point
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
-          reference, scheduleId, customerId, contactName, contactEmail, contactPhone, passengers.length, totals.subtotal,
+          reference, scheduleId, travelDate, customerId, contactName, contactEmail, contactPhone, passengers.length, totals.subtotal,
           totals.discount, totals.tax, totals.serviceFee, totals.total, schedule.currency, idempotencyKey, requestHash,
           boardingPoint, droppingPoint,
         ],
@@ -353,6 +434,7 @@ const BusBooking = {
               bk.contact_phone AS contactPhone, bk.seat_count AS seatCount, bk.base_amount AS subtotal,
               bk.discount_amount AS discount, bk.tax_amount AS tax, bk.service_fee AS serviceFee, bk.total_amount AS totalAmount,
               bk.currency, bk.status, bk.payment_status AS paymentStatus, bk.created_at AS createdAt, bk.schedule_id AS scheduleId,
+              DATE_FORMAT(bk.travel_date, '%Y-%m-%d') AS travelDate,
               sp.provider AS paymentProvider, sp.payment_status AS attemptPaymentStatus,
               bk.status = 'PENDING' AND bk.payment_status = 'PENDING'
                 AND bk.created_at >= NOW() - INTERVAL ${HOLD_MINUTES} MINUTE
@@ -373,7 +455,7 @@ const BusBooking = {
       ),
     ]);
     const stops = (await routeStops(pool, [Number(scheduleRows[0].routeId)])).get(Number(scheduleRows[0].routeId)) || [];
-    const trip = tripSummary(mapSchedule(scheduleRows[0], [], stops));
+    const trip = tripSummary(mapSchedule(scheduleRows[0], [], stops, booking.travelDate));
     delete trip.availableSeats;
     return {
       bookingReference: booking.bookingReference,
@@ -394,6 +476,7 @@ const BusBooking = {
       attemptPaymentStatus: booking.attemptPaymentStatus,
       paymentProvider: booking.paymentProvider,
       createdAt: booking.createdAt,
+      travelDate: booking.travelDate,
       holdExpiresInSeconds: Number(booking.holdActive) ? Math.max(0, Number(booking.holdSeconds)) : 0,
       holdExpired: booking.status === "PENDING" && !Number(booking.holdActive) && !["FAILED", "CANCELLED"].includes(booking.attemptPaymentStatus),
       passengers: passengerRows.map((row) => ({ ...row, age: Number(row.age) })),
@@ -411,20 +494,23 @@ const BusBooking = {
   /** Revalidates the selected seats on every payment attempt; released seats can be taken even before the original hold would expire. */
   async assertSeatsStillHeld(connection, bookingId) {
     const [rows] = await connection.execute(
-      "SELECT schedule_id AS scheduleId FROM bus_bookings WHERE id = ?",
+      "SELECT schedule_id AS scheduleId, DATE_FORMAT(travel_date, '%Y-%m-%d') AS travelDate FROM bus_bookings WHERE id = ?",
       [bookingId],
     );
     const booking = rows[0];
     if (!booking) return;
     const [scheduleRows] = await connection.execute(
-      "SELECT reserved_seats AS reservedSeats, departure_at > ? AS upcoming FROM bus_schedules WHERE id = ? FOR UPDATE",
-      [nepalNow(), booking.scheduleId],
+      "SELECT reserved_seats AS reservedSeats, departure_at AS departureAt, arrival_at AS arrivalAt, operating_days AS operatingDays, DATE_FORMAT(effective_until, '%Y-%m-%d') AS effectiveUntil FROM bus_schedules WHERE id = ? FOR UPDATE",
+      [booking.scheduleId],
     );
-    if (!Number(scheduleRows[0]?.upcoming)) throw new HttpError(409, "This bus has already departed.");
+    const schedule = scheduleRows[0];
+    if (!schedule || !runsOnDate(schedule, booking.travelDate)) throw new HttpError(409, "This bus is no longer scheduled for your travel date.");
+    const departureAt = parseDays(schedule.operatingDays).length ? dateAtTime(booking.travelDate, schedule.departureAt) : schedule.departureAt;
+    if (departureAt <= nepalNow().slice(0, 16)) throw new HttpError(409, "This bus has already departed.");
     const [mine] = await connection.execute("SELECT seat_number AS seat FROM bus_booking_passengers WHERE booking_id = ?", [bookingId]);
     const others = new Set([
-      ...((await takenSeats(connection, [Number(booking.scheduleId)], bookingId, { locking: true })).get(Number(booking.scheduleId)) || []),
-      ...parseReserved(scheduleRows[0].reservedSeats),
+      ...((await takenSeats(connection, [Number(booking.scheduleId)], booking.travelDate, bookingId, { locking: true })).get(Number(booking.scheduleId)) || []),
+      ...parseReserved(schedule.reservedSeats),
     ]);
     const lost = mine.map((row) => row.seat).filter((seat) => others.has(seat));
     if (lost.length) {

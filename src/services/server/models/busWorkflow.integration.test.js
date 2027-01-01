@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test, { beforeEach, mock } from "node:test";
 
 class BusFixture {
+  routes = [];
   schedules = new Map();
   bookings = new Map();
   passengers = [];
@@ -10,6 +11,7 @@ class BusFixture {
   lockQueries = [];
 
   reset() {
+    this.routes = [{ fromCity: "Kathmandu", toCity: "Pokhara", status: "active" }];
     this.schedules.clear();
     this.bookings.clear();
     this.passengers = [];
@@ -18,6 +20,7 @@ class BusFixture {
     this.lockQueries = [];
     this.schedules.set(10, {
       id: 10, routeId: 20, departureAt: "2030-12-31 08:00", arrivalAt: "2030-12-31 14:00", fare: 1500,
+      operatingDays: null, effectiveUntil: null,
       currency: "NPR", reservedSeats: JSON.stringify(["2A"]), scheduleStatus: "scheduled", fromCity: "Kathmandu", toCity: "Pokhara",
       routeStatus: "active", busStatus: "active", operatorStatus: "active",
       boardingPoint: "Gongabu", droppingPoint: "Prithvi Chowk", distanceKm: 200, busNumber: "BA 1 KHA 1234", busType: "Deluxe",
@@ -46,15 +49,29 @@ class BusFixture {
   async execute(sql, values = [], inTransaction = false) {
     const q = sql.replace(/\s+/g, " ").trim();
     if (q.startsWith("SELECT DISTINCT r.origin_city AS fromCity")) {
-      return [[...this.schedules.values()]
-        .filter((row) => row.scheduleStatus === "scheduled" && row.routeStatus === "active" && row.busStatus === "active" && row.operatorStatus === "active")
-        .map((row) => ({ fromCity: row.fromCity, toCity: row.toCity }))];
+      return [[...this.routes]
+        .map(({ fromCity, toCity }) => ({ fromCity, toCity }))];
+    }
+    if (q.startsWith("SELECT DISTINCT d.travelDate")) {
+      const dates = values.slice(0, 30);
+      const [from, to, , category] = values.slice(30);
+      const matching = dates.filter((date) => [...this.schedules.values()].some((row) => {
+        const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
+        const dayName = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][weekday];
+        return row.fromCity.toLowerCase() === String(from).toLowerCase() && row.toCity.toLowerCase() === String(to).toLowerCase()
+          && (!category || row.vehicleCategory === category)
+          && (row.operatingDays ? date >= row.departureAt.slice(0, 10) && (!row.effectiveUntil || date <= row.effectiveUntil) && row.operatingDays.includes(dayName) : row.departureAt.startsWith(date));
+      }));
+      return [matching.map((travelDate) => ({ travelDate }))];
     }
     if (q.startsWith("SELECT s.id, s.route_id AS routeId")) {
       let rows = [...this.schedules.values()];
       if (q.includes("WHERE LOWER(r.origin_city)")) {
         const [from, to, date] = values;
-        rows = rows.filter((row) => row.fromCity.toLowerCase() === String(from).toLowerCase() && row.toCity.toLowerCase() === String(to).toLowerCase() && row.departureAt.startsWith(date));
+        const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
+        const dayName = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][weekday];
+        rows = rows.filter((row) => row.fromCity.toLowerCase() === String(from).toLowerCase() && row.toCity.toLowerCase() === String(to).toLowerCase()
+          && (row.operatingDays ? date >= row.departureAt.slice(0, 10) && (!row.effectiveUntil || date <= row.effectiveUntil) && row.operatingDays.includes(dayName) : row.departureAt.startsWith(date)));
       } else if (q.includes("WHERE s.id = ?")) {
         rows = rows.filter((row) => row.id === Number(values[0]));
         if (q.includes("s.departure_at > ?")) this.lockQueries.push(q);
@@ -67,8 +84,8 @@ class BusFixture {
     }
     if (q.startsWith("INSERT INTO bus_bookings")) {
       const id = this.nextBookingId++;
-      const [reference, scheduleId, userId, contactName, contactEmail, contactPhone, seatCount, subtotal, discount, tax, serviceFee, total, currency, idempotencyKey, requestHash, boardingPoint, droppingPoint] = values;
-      this.bookings.set(id, { id, reference, scheduleId, userId, contactName, contactEmail, contactPhone, seatCount, subtotal, discount, tax, serviceFee, total, currency, idempotencyKey, requestHash, boardingPoint, droppingPoint, status: "PENDING", paymentStatus: "PENDING", createdAt: Date.now() });
+      const [reference, scheduleId, travelDate, userId, contactName, contactEmail, contactPhone, seatCount, subtotal, discount, tax, serviceFee, total, currency, idempotencyKey, requestHash, boardingPoint, droppingPoint] = values;
+      this.bookings.set(id, { id, reference, scheduleId, travelDate, userId, contactName, contactEmail, contactPhone, seatCount, subtotal, discount, tax, serviceFee, total, currency, idempotencyKey, requestHash, boardingPoint, droppingPoint, status: "PENDING", paymentStatus: "PENDING", createdAt: Date.now() });
       return [{ insertId: id, affectedRows: 1 }];
     }
     if (q.startsWith("INSERT INTO bus_booking_passengers")) {
@@ -86,20 +103,20 @@ class BusFixture {
         droppingPoint: booking.droppingPoint, contactName: booking.contactName, contactEmail: booking.contactEmail, contactPhone: booking.contactPhone,
         seatCount: booking.seatCount, subtotal: booking.subtotal, discount: booking.discount, tax: booking.tax, serviceFee: booking.serviceFee,
         totalAmount: booking.total, currency: booking.currency, status: booking.status, paymentStatus: booking.paymentStatus,
-        createdAt: new Date(booking.createdAt), scheduleId: booking.scheduleId, paymentProvider: null, attemptPaymentStatus: ledgerStatus,
+        createdAt: new Date(booking.createdAt), scheduleId: booking.scheduleId, travelDate: booking.travelDate, paymentProvider: null, attemptPaymentStatus: ledgerStatus,
         holdActive: holdActive ? 1 : 0, holdSeconds: Math.max(0, Math.floor((booking.createdAt + 30 * 60 * 1000 - Date.now()) / 1000)),
       }]];
     }
     if (q.startsWith("SELECT seat_number AS seat, full_name AS fullName")) {
       return [this.passengers.filter((row) => row.bookingId === Number(values[0])).map(({ seat, fullName, age, gender }) => ({ seat, fullName, age, gender }))];
     }
-    if (q.startsWith("SELECT schedule_id AS scheduleId FROM bus_bookings")) {
+    if (q.startsWith("SELECT schedule_id AS scheduleId, DATE_FORMAT(travel_date")) {
       const booking = this.bookings.get(Number(values[0]));
-      return [booking ? [{ scheduleId: booking.scheduleId }] : []];
+      return [booking ? [{ scheduleId: booking.scheduleId, travelDate: booking.travelDate }] : []];
     }
-    if (q.startsWith("SELECT reserved_seats AS reservedSeats, departure_at > ? AS upcoming FROM bus_schedules")) {
-      const schedule = this.schedules.get(Number(values[1]));
-      return [schedule ? [{ reservedSeats: schedule.reservedSeats, upcoming: 1 }] : []];
+    if (q.startsWith("SELECT reserved_seats AS reservedSeats, departure_at AS departureAt, arrival_at AS arrivalAt, operating_days")) {
+      const schedule = this.schedules.get(Number(values[0]));
+      return [schedule ? [schedule] : []];
     }
     if (q.startsWith("SELECT seat_number AS seat FROM bus_booking_passengers WHERE booking_id = ?")) {
       return [this.passengers.filter((row) => row.bookingId === Number(values[0])).map(({ seat }) => ({ seat }))];
@@ -111,11 +128,11 @@ class BusFixture {
     const q = sql.replace(/\s+/g, " ").trim();
     if (q.startsWith("SELECT route_id AS routeId, stop_name AS name")) return [[]];
     if (q.startsWith("SELECT b.schedule_id AS scheduleId, p.seat_number AS seat")) {
-      const [scheduleIds, excludeId] = values;
+      const [scheduleIds, travelDate, excludeId] = values;
       if (q.includes("FOR UPDATE")) this.lockQueries.push(q);
       return [this.passengers.filter((passenger) => {
         const booking = this.bookings.get(passenger.bookingId);
-        return booking && scheduleIds.map(Number).includes(booking.scheduleId) && booking.id !== Number(excludeId) && this.isHolding(booking);
+        return booking && scheduleIds.map(Number).includes(booking.scheduleId) && booking.travelDate === travelDate && booking.id !== Number(excludeId) && this.isHolding(booking);
       }).map((passenger) => ({ scheduleId: this.bookings.get(passenger.bookingId).scheduleId, seat: passenger.seat }))];
     }
     throw new Error(`Unexpected bus fixture query: ${q.slice(0, 130)}`);
@@ -134,10 +151,12 @@ const createInput = (seats, changes = {}) => ({
   passengers: seats.map((seat, index) => passenger(seat, `Rider ${index + 1}`)), boardingPoint: "Gongabu", droppingPoint: "Prithvi Chowk", ...changes,
 });
 
-test("bus and jeep route suggestions include only active admin routes with active scheduled vehicles", async () => {
+test("bus and jeep dropdowns show saved admin route locations even when the route is inactive or has no service", async () => {
   assert.deepEqual(await BusBooking.cities(), [{ fromCity: "Kathmandu", toCity: "Pokhara" }]);
-  fixture.schedules.get(10).busStatus = "inactive";
-  assert.deepEqual(await BusBooking.cities(), []);
+  fixture.schedules.clear();
+  assert.deepEqual(await BusBooking.cities(), [{ fromCity: "Kathmandu", toCity: "Pokhara" }]);
+  fixture.routes[0].status = "inactive";
+  assert.deepEqual(await BusBooking.cities(), [{ fromCity: "Kathmandu", toCity: "Pokhara" }]);
 });
 
 test("bus search uses dated database schedules and reports configured, reserved, and occupied seats", async () => {
@@ -149,6 +168,41 @@ test("bus search uses dated database schedules and reports configured, reserved,
   assert.equal(results[0].availableSeats, 3);
   await assert.rejects(BusBooking.search({ from: "Kathmandu", to: "Pokhara", date: "2030-02-30" }), { status: 400 });
   assert.equal((await BusBooking.search({ from: "Kathmandu", to: "Pokhara", date: "2030-12-30" })).length, 0);
+});
+
+test("recurring buses search by selected weekday and offer the next available dates", async () => {
+  const schedule = fixture.schedules.get(10);
+  schedule.departureAt = "2030-12-30 08:00";
+  schedule.arrivalAt = "2030-12-30 14:00";
+  schedule.operatingDays = ["Monday", "Wednesday", "Friday"];
+  schedule.effectiveUntil = "2031-01-10";
+
+  assert.equal((await BusBooking.search({ from: "Kathmandu", to: "Pokhara", date: "2030-12-31" })).length, 0);
+  const wednesday = await BusBooking.search({ from: "Kathmandu", to: "Pokhara", date: "2031-01-01" });
+  assert.equal(wednesday.length, 1);
+  assert.equal(wednesday[0].departureAt, "2031-01-01 08:00");
+  assert.equal(wednesday[0].arrivalAt, "2031-01-01 14:00");
+  const suggestions = await BusBooking.suggestions({ from: "Kathmandu", to: "Pokhara", date: "2030-12-31" });
+  assert.equal(suggestions[0].date, "2031-01-01");
+  assert.equal(suggestions[0].departures[0].departureAt, "2031-01-01 08:00");
+});
+
+test("recurring bus bookings and seat holds are separate for each travel date", async () => {
+  const schedule = fixture.schedules.get(10);
+  schedule.departureAt = "2030-12-30 08:00";
+  schedule.arrivalAt = "2030-12-30 14:00";
+  schedule.operatingDays = ["Monday", "Thursday"];
+  const first = await BusBooking.create(createInput(["1A", "1B"], { travelDate: "2031-01-02" }), {
+    customerId: 99, idempotencyKey: "41234567-89ab-4cde-8fab-0123456789ab",
+  });
+  const second = await BusBooking.create(createInput(["1A"], { travelDate: "2031-01-06" }), {
+    customerId: 100, idempotencyKey: "51234567-89ab-4cde-8fab-0123456789ab",
+  });
+  assert.equal(first.travelDate, "2031-01-02");
+  assert.equal(first.trip.departureAt, "2031-01-02 08:00");
+  assert.equal(second.travelDate, "2031-01-06");
+  assert.equal((await BusBooking.search({ from: "Kathmandu", to: "Pokhara", date: "2031-01-02" }))[0].availableSeats, 1);
+  assert.equal((await BusBooking.search({ from: "Kathmandu", to: "Pokhara", date: "2031-01-06" }))[0].availableSeats, 2);
 });
 
 test("booking validates seats, stores passenger/date-linked schedule details and is idempotent", async () => {

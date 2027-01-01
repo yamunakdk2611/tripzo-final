@@ -152,7 +152,7 @@ export const customerTravelBookings = send(async (req) => {
     ),
     pool.execute(
       `SELECT bk.booking_reference AS bookingReference, 'bus' AS bookingType, CONCAT(rt.origin_city, ' → ', rt.destination_city) AS title,
-              CONCAT(o.name, ' · ', b.bus_type) AS subtitle, DATE(s.departure_at) AS startDate,
+              CONCAT(o.name, ' · ', b.bus_type) AS subtitle, bk.travel_date AS startDate,
               DATE_FORMAT(s.departure_at, '%H:%i') AS endDate, bk.seat_count AS travellers, bk.total_amount AS amount, bk.currency,
               bk.payment_status AS paymentStatus, bk.status, bk.created_at AS createdAt
        FROM bus_bookings bk JOIN bus_schedules s ON s.id = bk.schedule_id JOIN bus_routes rt ON rt.id = s.route_id

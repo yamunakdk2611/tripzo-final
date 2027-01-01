@@ -22,10 +22,12 @@ async function completeFinishedTrips() {
   await pool.execute("UPDATE hotel_reservations SET status = 'COMPLETED' WHERE status = 'CONFIRMED' AND check_out <= ?", [today]);
   await pool.execute(
     `UPDATE bus_bookings bk JOIN bus_schedules s ON s.id = bk.schedule_id
-     SET bk.status = 'COMPLETED' WHERE bk.status = 'CONFIRMED' AND s.arrival_at < ?`,
+     SET bk.status = 'COMPLETED' WHERE bk.status = 'CONFIRMED'
+       AND TIMESTAMP(bk.travel_date, TIME(s.departure_at))
+           + INTERVAL TIMESTAMPDIFF(MINUTE, s.departure_at, s.arrival_at) MINUTE < ?`,
     [now],
   );
-  await pool.execute("UPDATE bus_schedules SET schedule_status = 'completed' WHERE schedule_status = 'scheduled' AND arrival_at < ?", [now]);
+  await pool.execute("UPDATE bus_schedules SET schedule_status = 'completed' WHERE schedule_status = 'scheduled' AND operating_days IS NULL AND arrival_at < ?", [now]);
 }
 
 export function runMaintenance({ force = false } = {}) {

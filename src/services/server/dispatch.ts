@@ -218,6 +218,7 @@ const routes: ApiRoute[] = [
   customerRoute('PUT', '/taxis/bookings/:reference/cancel', ops.cancelRide),
   customerRoute('POST', '/taxis/bookings/:reference/retry', ops.retryRide),
   publicRoute('GET', '/buses/cities', buses.cities),
+  publicRoute('GET', '/buses/suggestions', buses.suggestions),
   publicRoute('GET', '/buses/search', buses.search),
   publicRoute('GET', '/buses/schedules/:id', buses.schedule),
   customerRoute('POST', '/buses/bookings', buses.createBooking),

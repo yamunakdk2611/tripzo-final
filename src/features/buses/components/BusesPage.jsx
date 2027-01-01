@@ -15,7 +15,7 @@ import {
   busQuery,
   busQueryString,
 } from '@/features/buses/components/BusSearchForm';
-import { BusTripCard } from '@/features/buses/components/BusTripCard';
+import { BusTripCard, timeOf } from '@/features/buses/components/BusTripCard';
 import { busesService } from '@/features/buses/services/buses';
 import { useRequest } from '@/hooks/useRequest';
 import { formatDate, pluralize } from '@/lib/format';
@@ -45,21 +45,44 @@ const FEATURES = [
   },
 ];
 
-function Results({ query }) {
+function Results({ query, onSelectDate }) {
   const { data, error, loading, reload } = useRequest(
     () => busesService.search(query),
     [query.from, query.to, query.date, query.passengers, query.category],
+  );
+  const suggestions = useRequest(
+    () => busesService.suggestions(query),
+    [query.from, query.to, query.date, query.passengers, query.category],
+    { enabled: !loading && !error && Array.isArray(data) && data.length === 0 },
   );
 
   if (loading) return <LoadingState rows={3} label="Finding buses" />;
   if (error) return <ErrorState message={errorMessage(error)} onRetry={reload} />;
   if (!data.length) {
     return (
-      <EmptyState
-        icon={Bus}
-        title="No departures with enough free seats"
-        description={`Nothing from ${query.from} to ${query.to} on ${formatDate(query.date)} for ${pluralize(query.passengers, 'passenger')}. Try another date.`}
-      />
+      <div className="space-y-4">
+        <EmptyState
+          icon={Bus}
+          title="No departures with enough free seats"
+          description={`Nothing from ${query.from} to ${query.to} on ${formatDate(query.date)} for ${pluralize(query.passengers, 'passenger')}.`}
+        />
+        <section aria-label="Nearby departure dates" className="rounded-2xl bg-white p-5 ring-1 ring-line sm:p-6">
+          <h3 className="font-bold text-navy">Next available departures</h3>
+          {suggestions.loading ? <p className="mt-2 text-sm text-ink/65">Checking nearby dates…</p> : null}
+          {suggestions.error ? <p className="mt-2 text-sm text-ink/65">Could not load nearby dates. Try another date.</p> : null}
+          {suggestions.data?.length ? (
+            <div className="mt-3 flex flex-wrap gap-2">
+              {suggestions.data.map((item) => (
+                <button key={item.date} type="button" onClick={() => onSelectDate(item.date)} className="min-h-11 rounded-xl border border-line px-3 py-2 text-left text-sm font-semibold text-navy hover:border-leaf hover:bg-mist focus-visible:outline focus-visible:outline-2 focus-visible:outline-leaf">
+                  <span className="block">{formatDate(item.date)}</span>
+                  <span className="block text-xs font-medium text-ink/60">{item.departures.map((trip) => timeOf(trip.departureAt)).join(' · ')}</span>
+                </button>
+              ))}
+            </div>
+          ) : null}
+          {!suggestions.loading && !suggestions.error && suggestions.data?.length === 0 ? <p className="mt-2 text-sm text-ink/65">No departures were found in the next 30 days.</p> : null}
+        </section>
+      </div>
     );
   }
   return (
@@ -84,6 +107,9 @@ function BusesContent() {
 
   const search = (values) =>
     router.replace(`/buses?${busQueryString(values)}`, { scroll: false });
+  const selectSuggestedDate = (date) => {
+    if (query) search({ ...query, date });
+  };
 
   return (
     <>
@@ -120,7 +146,7 @@ function BusesContent() {
               instead.
             </Notice>
           ) : query ? (
-            <Results query={query} />
+            <Results query={query} onSelectDate={selectSuggestedDate} />
           ) : null}
         </Container>
       ) : null}

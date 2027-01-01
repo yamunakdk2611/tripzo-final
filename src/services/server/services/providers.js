@@ -185,8 +185,10 @@ export async function deactivateProviderBus(userId, idValue) {
   const provider = await approvedProvider(userId, "bus_operator");
   const id = routeId(idValue, "Bus not found.");
   const [[{ upcoming }]] = await pool.execute(
-    "SELECT COUNT(*) AS upcoming FROM bus_schedules WHERE bus_id = ? AND schedule_status = 'scheduled' AND departure_at > ?",
-    [id, nepalDateTime()],
+    `SELECT COUNT(*) AS upcoming FROM bus_schedules
+     WHERE bus_id = ? AND schedule_status = 'scheduled'
+       AND (departure_at > ? OR (operating_days IS NOT NULL AND (effective_until IS NULL OR effective_until >= DATE(?))))`,
+    [id, nepalDateTime(), nepalDateTime()],
   );
   if (Number(upcoming)) throw new HttpError(409, "Cancel or move this bus’s upcoming departures first.");
   await Catalog.deactivate("buses", id, busScope(provider.id));
@@ -210,6 +212,7 @@ export async function providerSchedules(userId) {
     `SELECT s.id, s.route_id AS routeId, s.bus_id AS busId, CONCAT(r.origin_city, ' → ', r.destination_city) AS route,
             b.bus_number AS busNumber, DATE_FORMAT(s.departure_at, '%Y-%m-%dT%H:%i') AS departureAt,
             DATE_FORMAT(s.arrival_at, '%Y-%m-%dT%H:%i') AS arrivalAt, s.fare, s.currency, s.reserved_seats AS reservedSeats,
+            s.operating_days AS operatingDays, DATE_FORMAT(s.effective_until, '%Y-%m-%d') AS effectiveUntil,
             s.schedule_status AS scheduleStatus, b.seat_rows * (b.seats_left + b.seats_right) + b.back_row_seats AS totalSeats,
             (SELECT COALESCE(SUM(bk.seat_count), 0) FROM bus_bookings bk WHERE bk.schedule_id = s.id AND bk.status IN ('CONFIRMED','COMPLETED')) AS seatsSold,
             (SELECT COUNT(*) FROM bus_bookings bk WHERE bk.schedule_id = s.id AND bk.status IN ('PENDING','CONFIRMED')) AS openBookings
@@ -245,13 +248,16 @@ export async function saveProviderSchedule(userId, input = {}, idValue = null) {
   if (!id && departure && departure.slice(0, 16) <= nepalDateTime().slice(0, 16)) throw new HttpError(400, "The departure must be in the future.");
 
   let notify = [];
+  let currentSchedule = null;
   if (id) {
     const [current] = await pool.execute(
-      `SELECT s.route_id AS routeId, s.bus_id AS busId, DATE_FORMAT(s.departure_at, '%Y-%m-%d %H:%i') AS departureAt, s.schedule_status AS status
+      `SELECT s.route_id AS routeId, s.bus_id AS busId, DATE_FORMAT(s.departure_at, '%Y-%m-%d %H:%i') AS departureAt,
+              s.operating_days AS operatingDays, DATE_FORMAT(s.effective_until, '%Y-%m-%d') AS effectiveUntil, s.schedule_status AS status
        FROM bus_schedules s WHERE s.id = ? AND ${scheduleScope(provider.id).condition}`,
       [id, provider.id],
     );
     if (!current.length) throw new HttpError(404, "Departure not found.");
+    currentSchedule = current[0];
     if (current[0].status === "cancelled") throw new HttpError(409, "A cancelled departure can’t be changed. Create a new one.");
     const [booked] = await pool.execute(
       "SELECT DISTINCT user_id AS userId, booking_reference AS reference FROM bus_bookings WHERE schedule_id = ? AND status IN ('PENDING','CONFIRMED')",
@@ -262,7 +268,11 @@ export async function saveProviderSchedule(userId, input = {}, idValue = null) {
     }
     if (booked.length && departure.slice(0, 16) !== current[0].departureAt) notify = booked;
   }
-  const saved = await Catalog.save("bus-schedules", { ...input, scheduleStatus: input.scheduleStatus || "scheduled" }, id, id ? scheduleScope(provider.id) : null);
+  const saved = await Catalog.save("bus-schedules", {
+    ...input,
+    ...(currentSchedule ? { operatingDays: input.operatingDays ?? currentSchedule.operatingDays ?? [], effectiveUntil: input.effectiveUntil ?? currentSchedule.effectiveUntil } : {}),
+    scheduleStatus: input.scheduleStatus || "scheduled",
+  }, id, id ? scheduleScope(provider.id) : null);
   for (const booking of notify) {
     await Notification.create(pool, {
       userId: booking.userId === null ? null : Number(booking.userId),
@@ -312,7 +322,7 @@ export async function providerBusBookings(userId, { scheduleId = "" } = {}) {
             bk.seat_count AS seats, bk.boarding_point AS boardingPoint, bk.dropping_point AS droppingPoint,
             (SELECT GROUP_CONCAT(CONCAT(p.seat_number, ' ', p.full_name) ORDER BY p.seat_number SEPARATOR ', ') FROM bus_booking_passengers p WHERE p.booking_id = bk.id) AS passengers,
             CONCAT(r.origin_city, ' → ', r.destination_city) AS route, b.bus_number AS busNumber,
-            DATE_FORMAT(s.departure_at, '%Y-%m-%d %H:%i') AS departureAt, bk.total_amount AS totalAmount, bk.currency,
+            DATE_FORMAT(TIMESTAMP(bk.travel_date, TIME(s.departure_at)), '%Y-%m-%d %H:%i') AS departureAt, bk.total_amount AS totalAmount, bk.currency,
             bk.status, bk.payment_status AS paymentStatus, bk.created_at AS createdAt
      FROM bus_bookings bk JOIN bus_schedules s ON s.id = bk.schedule_id JOIN bus_routes r ON r.id = s.route_id
      JOIN buses b ON b.id = s.bus_id JOIN bus_operators o ON o.id = b.operator_id
@@ -480,14 +490,14 @@ export async function providerReport(userId) {
   let rows;
   if (provider.providerType === "bus_operator") {
     [rows] = await pool.execute(
-      `SELECT DATE_FORMAT(s.departure_at, '%Y-%m') AS month, COUNT(*) AS bookings,
+      `SELECT DATE_FORMAT(bk.travel_date, '%Y-%m') AS month, COUNT(*) AS bookings,
               SUM(bk.status IN ('CONFIRMED','COMPLETED')) AS confirmed, SUM(bk.status = 'CANCELLED') AS cancelled,
               COALESCE(SUM(CASE WHEN bk.status IN ('CONFIRMED','COMPLETED') THEN bk.seat_count END), 0) AS units,
               COALESCE(SUM(CASE WHEN bk.payment_status IN ('PAID','REFUND_PENDING') AND bk.status <> 'CANCELLED' THEN bk.total_amount END), 0) AS revenue,
               MIN(bk.currency) AS currency
        FROM bus_bookings bk JOIN bus_schedules s ON s.id = bk.schedule_id JOIN buses b ON b.id = s.bus_id
        JOIN bus_operators o ON o.id = b.operator_id
-       WHERE o.provider_id = ? AND s.departure_at >= ? GROUP BY month ORDER BY month DESC`,
+       WHERE o.provider_id = ? AND bk.travel_date >= ? GROUP BY month ORDER BY month DESC`,
       [provider.id, since],
     );
   } else {

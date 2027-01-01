@@ -6,6 +6,7 @@ import type {
   BusBookingRequest,
   BusCityPair,
   BusSchedule,
+  BusScheduleSuggestion,
   BusSearchQuery,
   BusTrip,
   ServicePricing,
@@ -20,10 +21,12 @@ export const busesService = {
         query: { from, to, date, passengers, category },
       })
     ).data,
+  suggestions: async ({ from, to, date, passengers, category }: BusSearchQuery): Promise<BusScheduleSuggestion[]> =>
+    (await api.get<ApiData<BusScheduleSuggestion[]>>(endpoints.buses.suggestions, { query: { from, to, date, passengers, category } })).data,
   pricing: async (): Promise<ServicePricing> =>
     (await api.get<ApiData<Record<string, ServicePricing>>>(endpoints.pricing)).data.bus,
-  schedule: async (id: number | string): Promise<BusSchedule> =>
-    (await api.get<ApiData<BusSchedule>>(endpoints.buses.schedule(id))).data,
+  schedule: async (id: number | string, date?: string): Promise<BusSchedule> =>
+    (await api.get<ApiData<BusSchedule>>(endpoints.buses.schedule(id), { query: { date } })).data,
   book: async (payload: BusBookingRequest, idempotencyKey: string): Promise<BusBooking> =>
     (
       await retryAfterSessionExpiry(() =>

@@ -32,7 +32,7 @@ export function busQueryString(query) {
 const cityKey = (value) => String(value || '').trim().replace(/\s+/g, ' ').toLowerCase();
 const cityLabel = (value) => String(value || '').trim().replace(/\s+/g, ' ');
 
-/** Search by city pair. Only pairs that have upcoming departures are offered. */
+/** Saved admin routes are offered as locations; dated search results still require an active scheduled departure. */
 export function BusSearchForm({ cities, defaultValues = {}, searching = false, onSearch, className }) {
   const [values, setValues] = useState({
     from: defaultValues.from || '',

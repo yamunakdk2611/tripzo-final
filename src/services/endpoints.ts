@@ -40,6 +40,7 @@ export const endpoints = {
   },
   buses: {
     cities: 'buses/cities',
+    suggestions: 'buses/suggestions',
     search: 'buses/search',
     schedule: (id: string | number) => `buses/schedules/${encode(id)}`,
     bookings: 'buses/bookings',

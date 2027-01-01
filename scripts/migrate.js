@@ -156,7 +156,8 @@ async function extendEnum(table, column, requiredValue, definition) {
      WHERE table_schema = DATABASE() AND table_name = ? AND column_name = ?`,
     [table, column],
   );
-  if (rows.length && !rows[0].type.includes(`'${requiredValue}'`)) {
+  const columnType = rows[0]?.type ?? rows[0]?.TYPE ?? Object.values(rows[0] || {})[0];
+  if (rows.length && !String(columnType || "").includes(`'${requiredValue}'`)) {
     await pool.query(`ALTER TABLE \`${table}\` MODIFY \`${column}\` ${definition}`);
     console.log(`Extended ${table}.${column}`);
   }
@@ -433,7 +434,8 @@ async function migrate() {
     `SELECT column_type FROM information_schema.columns
      WHERE table_schema = DATABASE() AND table_name = 'bookings' AND column_name = 'booking_status'`,
   );
-  if (bookingStatus.length && !bookingStatus[0].COLUMN_TYPE.includes("COMPLETED")) {
+  const bookingStatusType = bookingStatus[0]?.COLUMN_TYPE ?? Object.values(bookingStatus[0] || {})[0];
+  if (bookingStatus.length && !String(bookingStatusType || "").includes("COMPLETED")) {
     await pool.query("ALTER TABLE bookings MODIFY booking_status ENUM('PENDING_PAYMENT','CONFIRMED','CANCELLED','COMPLETED') NOT NULL DEFAULT 'PENDING_PAYMENT'");
   }
 
@@ -618,7 +620,8 @@ async function migrate() {
   const [taxiStatus] = await pool.execute(
     `SELECT column_type FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'taxi_bookings' AND column_name = 'status'`,
   );
-  if (taxiStatus.length && !taxiStatus[0].COLUMN_TYPE.includes("DRIVER_ASSIGNED")) {
+  const taxiStatusType = taxiStatus[0]?.COLUMN_TYPE ?? Object.values(taxiStatus[0] || {})[0];
+  if (taxiStatus.length && !String(taxiStatusType || "").includes("DRIVER_ASSIGNED")) {
     await pool.query("ALTER TABLE taxi_bookings MODIFY status ENUM('PENDING','CONFIRMED','DRIVER_ASSIGNED','DRIVER_ARRIVING','ON_TRIP','COMPLETED','CANCELLED') NOT NULL DEFAULT 'PENDING'");
   }
   if (!(await indexExists("taxi_bookings", "uq_taxi_booking_reference"))) {
@@ -640,6 +643,17 @@ async function migrate() {
   await runSqlFile(BUS_DETAILS);
   await addBusDetailColumns();
   await pool.execute("INSERT IGNORE INTO schema_migrations (version) VALUES (?)", ["006_bus_details"]);
+
+  await addColumn("bus_schedules", "effective_until", "DATE NULL");
+  await addColumn("bus_schedules", "operating_days", "JSON NULL");
+  await addColumn("bus_bookings", "travel_date", "DATE NULL");
+  await pool.execute(
+    `UPDATE bus_bookings bk JOIN bus_schedules s ON s.id = bk.schedule_id
+     SET bk.travel_date = DATE(s.departure_at) WHERE bk.travel_date IS NULL`,
+  );
+  await pool.query("ALTER TABLE bus_bookings MODIFY travel_date DATE NOT NULL");
+  await addIndex("bus_bookings", "idx_bus_bookings_occurrence", "KEY idx_bus_bookings_occurrence (schedule_id, travel_date, status)");
+  await pool.execute("INSERT IGNORE INTO schema_migrations (version) VALUES (?)", ["013_bus_recurring_schedules"]);
 
   // A destinations table created before source_url existed needs the column before the starter INSERT runs.
   if (await tableExists("destinations")) await addColumn("destinations", "source_url", "VARCHAR(1000) NULL AFTER summary");

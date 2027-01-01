@@ -13,6 +13,7 @@ const choice = (column, values, fallback) => ({ column, kind: "enum", values, fa
 const ref = (column, table, label, options = {}) => ({ column, kind: "ref", table, label, ...options });
 const currency = { column: "currency", kind: "currency" };
 const status = choice("status", ["active", "inactive"], "active");
+const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
 const ENTITIES = {
   "flight-addons": {
@@ -171,6 +172,8 @@ const ENTITIES = {
       busId: ref("bus_id", "buses", "bus", { required: true }),
       departureAt: { column: "departure_at", kind: "datetime", required: true },
       arrivalAt: { column: "arrival_at", kind: "datetime", required: true },
+      operatingDays: { column: "operating_days", kind: "days" },
+      effectiveUntil: { column: "effective_until", kind: "date" },
       fare: money("fare", { required: true }),
       currency,
       reservedSeats: { column: "reserved_seats", kind: "seats" },
@@ -178,10 +181,14 @@ const ENTITIES = {
     },
     validate(values) {
       if (values.arrival_at <= values.departure_at) throw new HttpError(400, "Arrival must be after departure.");
+      if (values.effective_until && values.effective_until < values.departure_at.slice(0, 10)) {
+        throw new HttpError(400, "The recurring service end date must be on or after its first departure.");
+      }
     },
     list: `SELECT s.id, s.route_id AS routeId, s.bus_id AS busId, CONCAT(r.origin_city, ' → ', r.destination_city) AS route,
                   CONCAT(o.name, ' · ', b.bus_number) AS bus, DATE_FORMAT(s.departure_at, '%Y-%m-%dT%H:%i') AS departureAt,
                   DATE_FORMAT(s.arrival_at, '%Y-%m-%dT%H:%i') AS arrivalAt, s.fare, s.currency,
+                  s.operating_days AS operatingDays, DATE_FORMAT(s.effective_until, '%Y-%m-%d') AS effectiveUntil,
                   s.reserved_seats AS reservedSeats, s.schedule_status AS scheduleStatus,
                   (SELECT COALESCE(SUM(bk.seat_count), 0) FROM bus_bookings bk
                    WHERE bk.schedule_id = s.id AND (bk.status IN ('CONFIRMED','COMPLETED') OR
@@ -266,6 +273,20 @@ async function parseField(key, spec, raw) {
       }
       return `${match[1]} ${match[2]}:00`;
     }
+    case "date": {
+      const value = String(raw).trim();
+      const date = new Date(`${value}T00:00:00Z`);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value) {
+        throw new HttpError(400, `Enter a valid ${humanName(key)}.`);
+      }
+      return value;
+    }
+    case "days": {
+      if (!Array.isArray(raw)) throw new HttpError(400, `Choose valid ${humanName(key)}.`);
+      const days = [...new Set(raw.map(String))];
+      if (days.some((day) => !WEEKDAYS.includes(day))) throw new HttpError(400, `Choose valid ${humanName(key)}.`);
+      return days.length ? JSON.stringify(days) : null;
+    }
     case "seats": {
       const seats = [...new Set(String(raw).toUpperCase().split(/[\s,]+/).filter(Boolean))];
       if (seats.some((seat) => !/^\d{1,2}[A-F]$/.test(seat))) throw new HttpError(400, "List seats like 1A, 1B, 2C.");
@@ -288,6 +309,13 @@ function mapRow(row) {
     if (typeof value === "string" && /^-?\d+\.\d{2}$/.test(value)) mapped[key] = Number(value);
   }
   if (Array.isArray(mapped.reservedSeats)) mapped.reservedSeats = mapped.reservedSeats.join(", ");
+  if (typeof mapped.operatingDays === "string") {
+    try {
+      mapped.operatingDays = JSON.parse(mapped.operatingDays);
+    } catch {
+      mapped.operatingDays = [];
+    }
+  }
   return mapped;
 }
 

@@ -162,7 +162,8 @@ export const busBookings = respond(async () => {
             (SELECT GROUP_CONCAT(CONCAT(p.full_name, ' (', p.seat_number, ')') ORDER BY p.id SEPARATOR ', ')
              FROM bus_booking_passengers p WHERE p.booking_id = bk.id) AS passengers,
             CONCAT(r.origin_city, ' → ', r.destination_city) AS route, CONCAT(o.name, ' · ', b.bus_number) AS bus,
-            DATE_FORMAT(s.departure_at, '%Y-%m-%d %H:%i') AS departureAt, DATE_FORMAT(s.departure_at, '%Y-%m-%d') AS departureDate,
+            DATE_FORMAT(TIMESTAMP(bk.travel_date, TIME(s.departure_at)), '%Y-%m-%d %H:%i') AS departureAt,
+            DATE_FORMAT(bk.travel_date, '%Y-%m-%d') AS departureDate,
             bk.total_amount AS totalAmount, bk.currency,
             bk.status, bk.payment_status AS paymentStatus, bk.created_at AS createdAt
      FROM bus_bookings bk JOIN bus_schedules s ON s.id = bk.schedule_id JOIN bus_routes r ON r.id = s.route_id
@@ -215,7 +216,7 @@ export const allBookings = respond(async () => {
        FROM taxi_bookings t
        UNION ALL
        SELECT 'bus', bk.id, bk.booking_reference, bk.contact_name, CONCAT(r.origin_city, ' → ', r.destination_city),
-              DATE(s.departure_at), bk.status, bk.payment_status, bk.total_amount, bk.currency, bk.created_at
+              bk.travel_date, bk.status, bk.payment_status, bk.total_amount, bk.currency, bk.created_at
        FROM bus_bookings bk JOIN bus_schedules s ON s.id = bk.schedule_id JOIN bus_routes r ON r.id = s.route_id
      ) AS everything
      ORDER BY createdAt DESC

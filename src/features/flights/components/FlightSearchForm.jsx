@@ -100,7 +100,7 @@ export function FlightSearchForm({ airports, defaultValues, searching, onSearch 
     formState: { errors },
   } = useForm({ resolver: zodResolver(schema), defaultValues });
   const [tripType, scope, from, to, date, departureMode] = useWatch({ control, name: ['tripType', 'scope', 'from', 'to', 'date', 'departureMode'] });
-  const routeRequest = useRequest(() => flightsService.routes(date || undefined), [date]);
+  const routeRequest = useRequest(() => flightsService.routes(), []);
   const routes = routeRequest.data || [];
   const { origins, destinations } = airportChoices(airports, routes, scope, from);
   const hasInternational = airports.some((airport) => airport.country_code !== NEPAL);
@@ -190,7 +190,7 @@ export function FlightSearchForm({ airports, defaultValues, searching, onSearch 
               disabled={routeRequest.loading || !origins.length}
               {...register('from', { onChange: () => setValue('to', '') })}
             >
-              <option value="">{routeRequest.loading ? 'Loading routes' : origins.length ? 'Select airport' : 'No routes for this date'}</option>
+              <option value="">{routeRequest.loading ? 'Loading routes' : origins.length ? 'Select airport' : 'No active routes'}</option>
               {origins.map(option)}
             </Select>
           </Field>
