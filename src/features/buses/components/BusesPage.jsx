@@ -48,11 +48,11 @@ const FEATURES = [
 function Results({ query, onSelectDate }) {
   const { data, error, loading, reload } = useRequest(
     () => busesService.search(query),
-    [query.from, query.to, query.date, query.passengers, query.category],
+    [query.from, query.to, query.date, query.passengers, query.category, query.departureTime],
   );
   const suggestions = useRequest(
     () => busesService.suggestions(query),
-    [query.from, query.to, query.date, query.passengers, query.category],
+    [query.from, query.to, query.date, query.passengers, query.category, query.departureTime],
     { enabled: !loading && !error && Array.isArray(data) && data.length === 0 },
   );
 
@@ -63,8 +63,8 @@ function Results({ query, onSelectDate }) {
       <div className="space-y-4">
         <EmptyState
           icon={Bus}
-          title="No departures with enough free seats"
-          description={`Nothing from ${query.from} to ${query.to} on ${formatDate(query.date)} for ${pluralize(query.passengers, 'passenger')}.`}
+          title={query.departureTime ? 'No available service at your selected time' : 'No departures with enough free seats'}
+          description={`No bookable departure from ${query.from} to ${query.to} on ${formatDate(query.date)} for ${pluralize(query.passengers, 'passenger')}${query.departureTime ? ` near ${query.departureTime}` : ''}.`}
         />
         <section aria-label="Nearby departure dates" className="rounded-2xl bg-white p-5 ring-1 ring-line sm:p-6">
           <h3 className="font-bold text-navy">Next available departures</h3>
@@ -91,6 +91,11 @@ function Results({ query, onSelectDate }) {
         {pluralize(data.length, 'departure')} · {query.from} → {query.to} ·{' '}
         {formatDate(query.date)}
       </p>
+      {query.departureTime && !data.some((trip) => trip.departureTimeDifferenceMinutes === 0) ? (
+        <p className="rounded-xl bg-mist px-4 py-3 text-sm font-medium text-ink/75" role="status">
+          No available service at {query.departureTime}. Other available departure times for this route and date are shown below; each card shows its actual departure time.
+        </p>
+      ) : null}
       {data.map((trip) => (
         <BusTripCard key={trip.id} trip={trip} passengers={query.passengers} />
       ))}

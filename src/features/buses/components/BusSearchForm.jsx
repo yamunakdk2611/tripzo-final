@@ -17,6 +17,7 @@ export function busQuery(values) {
     date: String(values.date || ''),
     passengers: Math.min(MAX_BUS_PASSENGERS, Math.max(1, Number(values.passengers) || 1)),
     category: ['bus', 'jeep'].includes(values.category) ? values.category : '',
+    departureTime: /^([01]\d|2[0-3]):[0-5]\d$/.test(String(values.departureTime || values.time || '')) ? String(values.departureTime || values.time) : '',
   };
   const valid =
     query.from && query.to && query.from.toLowerCase() !== query.to.toLowerCase() && /^\d{4}-\d{2}-\d{2}$/.test(query.date) && query.date >= todayInNepal();
@@ -26,6 +27,7 @@ export function busQuery(values) {
 export function busQueryString(query) {
   const params = new URLSearchParams({ from: query.from, to: query.to, date: query.date, passengers: String(query.passengers) });
   if (query.category) params.set('category', query.category);
+  if (query.departureTime) params.set('time', query.departureTime);
   return params.toString();
 }
 
@@ -40,6 +42,7 @@ export function BusSearchForm({ cities, defaultValues = {}, searching = false, o
     date: defaultValues.date || todayInNepal(),
     passengers: String(defaultValues.passengers || 1),
     category: defaultValues.category || '',
+    departureTime: defaultValues.departureTime || '',
   });
   const [error, setError] = useState('');
 
@@ -84,7 +87,7 @@ export function BusSearchForm({ cities, defaultValues = {}, searching = false, o
       aria-label="Search buses"
       className={className}
     >
-      <div className="search-row grid-cols-2 lg:grid-cols-[1.3fr_1.3fr_1fr_0.8fr_1fr_auto]">
+      <div className="search-row grid-cols-2 lg:grid-cols-[1.3fr_1.3fr_1fr_0.8fr_0.9fr_1fr_auto]">
         <Field label="From" className="col-span-2 sm:col-span-1">
           <Select value={values.from} onChange={set('from')} disabled={!origins.length}>
             <option value="">{origins.length ? 'Leaving from' : 'No routes yet'}</option>
@@ -116,6 +119,9 @@ export function BusSearchForm({ cities, defaultValues = {}, searching = false, o
               </option>
             ))}
           </Select>
+        </Field>
+        <Field label="Departure time" hint="Any time if blank">
+          <Input type="time" value={values.departureTime} onChange={set('departureTime')} />
         </Field>
         <Field label="Vehicle" className="col-span-2 sm:col-span-1">
           <Select value={values.category} onChange={set('category')}>

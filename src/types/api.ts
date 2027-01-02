@@ -622,6 +622,7 @@ export interface BusTrip {
   scheduleStatus: string;
   totalSeats: number;
   availableSeats: number;
+  departureTimeDifferenceMinutes?: number | null;
 }
 
 export type BusSeatRow =
@@ -646,6 +647,7 @@ export interface BusSearchQuery {
   date: string;
   passengers?: number;
   category?: BusCategory | '';
+  departureTime?: string;
 }
 
 export interface BusPassenger {

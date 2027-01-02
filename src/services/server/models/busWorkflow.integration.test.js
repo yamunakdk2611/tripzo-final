@@ -199,6 +199,18 @@ test("bus search uses dated database schedules and reports configured, reserved,
   assert.equal((await BusBooking.search({ from: "Kathmandu", to: "Pokhara", date: "2030-12-30" })).length, 0);
 });
 
+test("bus search ranks actual available departures by the requested time and rejects invalid times", async () => {
+  fixture.schedules.get(10).departureAt = "2030-12-31 10:00";
+  const results = await BusBooking.search({ from: "Kathmandu", to: "Pokhara", date: "2030-12-31", departureTime: "09:00" });
+  assert.equal(results.length, 1);
+  assert.equal(results[0].departureAt, "2030-12-31 10:00");
+  assert.equal(results[0].departureTimeDifferenceMinutes, 60);
+  await assert.rejects(
+    BusBooking.search({ from: "Kathmandu", to: "Pokhara", date: "2030-12-31", departureTime: "25:00" }),
+    { status: 400, message: /valid departure time/i },
+  );
+});
+
 test("recurring buses search by selected weekday and offer the next available dates", async () => {
   const schedule = fixture.schedules.get(10);
   schedule.departureAt = "2030-12-30 08:00";

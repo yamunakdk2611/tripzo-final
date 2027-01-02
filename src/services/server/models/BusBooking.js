@@ -11,6 +11,10 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 const LETTERS = "ABCDEF";
 const MAX_SEATS_PER_BOOKING = 10;
 const CATEGORIES = ["bus", "jeep"];
+const minuteOfDay = (value) => {
+  const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(value || ""));
+  return match ? Number(match[1]) * 60 + Number(match[2]) : null;
+};
 
 /** Unpaid bookings hold their seats this long; after that the seats are offered again. */
 export const HOLD_MINUTES = 30;
@@ -250,7 +254,7 @@ const BusBooking = {
     return rows;
   },
 
-  async search({ from, to, date, passengers, category }) {
+  async search({ from, to, date, passengers, category, departureTime }) {
     const origin = String(from || "").trim();
     const destination = String(to || "").trim();
     if (!origin || !destination || origin.toLowerCase() === destination.toLowerCase()) {
@@ -263,6 +267,9 @@ const BusBooking = {
     }
     const vehicle = category ? String(category) : "";
     if (vehicle && !CATEGORIES.includes(vehicle)) throw new HttpError(400, "Choose bus or jeep.");
+    const requestedTime = String(departureTime || "").trim();
+    const targetMinute = requestedTime ? minuteOfDay(requestedTime) : null;
+    if (requestedTime && targetMinute === null) throw new HttpError(400, "Enter a valid departure time (HH:MM) or leave it blank for Any Time.");
 
     const [rows] = await pool.execute(
       `${SCHEDULE_SELECT}
@@ -278,9 +285,24 @@ const BusBooking = {
       takenSeats(pool, rows.map((row) => Number(row.id)), date),
       routeStops(pool, [...new Set(rows.map((row) => Number(row.routeId)))]),
     ]);
-    return rows
+    const trips = rows
       .map((row) => tripSummary(mapSchedule(row, taken.get(Number(row.id)) || [], stops.get(Number(row.routeId)) || [], date)))
       .filter((trip) => trip.availableSeats >= seatsWanted);
+    return trips
+      .map((trip) => {
+        const departureMinute = minuteOfDay(String(trip.departureAt).slice(11, 16));
+        return {
+          ...trip,
+          departureTimeDifferenceMinutes: targetMinute === null || departureMinute === null ? null : departureMinute - targetMinute,
+        };
+      })
+      .sort((a, b) => {
+        if (targetMinute !== null) {
+          const distance = Math.abs(a.departureTimeDifferenceMinutes) - Math.abs(b.departureTimeDifferenceMinutes);
+          if (distance) return distance;
+        }
+        return String(a.departureAt).localeCompare(String(b.departureAt)) || Number(a.id) - Number(b.id);
+      });
   },
 
   async suggestions(query) {

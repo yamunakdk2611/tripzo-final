@@ -15,14 +15,14 @@ import type {
 export const busesService = {
   cities: async (): Promise<BusCityPair[]> =>
     (await api.get<ApiData<BusCityPair[]>>(endpoints.buses.cities)).data,
-  search: async ({ from, to, date, passengers, category }: BusSearchQuery): Promise<BusTrip[]> =>
+  search: async ({ from, to, date, passengers, category, departureTime }: BusSearchQuery): Promise<BusTrip[]> =>
     (
       await api.get<ApiData<BusTrip[]>>(endpoints.buses.search, {
-        query: { from, to, date, passengers, category },
+        query: { from, to, date, passengers, category, departureTime },
       })
     ).data,
-  suggestions: async ({ from, to, date, passengers, category }: BusSearchQuery): Promise<BusScheduleSuggestion[]> =>
-    (await api.get<ApiData<BusScheduleSuggestion[]>>(endpoints.buses.suggestions, { query: { from, to, date, passengers, category } })).data,
+  suggestions: async ({ from, to, date, passengers, category, departureTime }: BusSearchQuery): Promise<BusScheduleSuggestion[]> =>
+    (await api.get<ApiData<BusScheduleSuggestion[]>>(endpoints.buses.suggestions, { query: { from, to, date, passengers, category, departureTime } })).data,
   pricing: async (): Promise<ServicePricing> =>
     (await api.get<ApiData<Record<string, ServicePricing>>>(endpoints.pricing)).data.bus,
   schedule: async (id: number | string, date?: string): Promise<BusSchedule> =>
